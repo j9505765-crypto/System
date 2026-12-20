@@ -73,33 +73,45 @@ fun PixelGrid(
     values: Map<LocalDate, Double> = emptyMap(),
     skipped: Set<LocalDate> = emptySet()
 ) {
-    val days = lastScheduledDays(habit, today, 28)
-    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        if (days.isEmpty()) {
-            Text("No scheduled days yet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-        days.forEach { day ->
-            val isDone = completed.contains(day)
-            val isToday = day == today
-            val frac = if (habit.isQuantified()) progressFraction(habit, values[day] ?: 0.0) else if (isDone) 1f else 0f
-            val bg = when {
-                skipped.contains(day) -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                isDone -> Color(habit.color)
-                frac > 0f -> Color(habit.color).copy(alpha = 0.25f + 0.55f * frac)
-                isToday -> Color.Transparent
-                else -> MaterialTheme.colorScheme.surfaceVariant
+    // Fixed 14-column matrix, front-padded with neutral cells: a brand-new
+    // habit shows 27 small neutral squares + today, never one giant square.
+    val cells = paddedGridDays(lastScheduledDays(habit, today, HABIT_GRID_CELLS))
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        cells.chunked(HABIT_GRID_COLUMNS).forEach { rowCells ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                rowCells.forEach { day ->
+                    if (day == null) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                        )
+                    } else {
+                        val isDone = completed.contains(day)
+                        val isToday = day == today
+                        val frac = if (habit.isQuantified()) progressFraction(habit, values[day] ?: 0.0) else if (isDone) 1f else 0f
+                        val bg = when {
+                            skipped.contains(day) -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                            isDone -> Color(habit.color)
+                            frac > 0f -> Color(habit.color).copy(alpha = 0.25f + 0.55f * frac)
+                            isToday -> Color.Transparent
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        }
+                        var cellModifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(bg)
+                            .semantics { contentDescription = "$day ${if (skipped.contains(day)) "skipped" else if (isDone) "completed" else if (frac > 0f) "partial" else "missed"}" }
+                        if (isToday && !isDone) {
+                            cellModifier = cellModifier.border(1.5.dp, Color(habit.color), RoundedCornerShape(5.dp))
+                        }
+                        Box(modifier = cellModifier)
+                    }
+                }
             }
-            var cellModifier = Modifier
-                .weight(1f)
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(4.dp))
-                .background(bg)
-                .semantics { contentDescription = "$day ${if (skipped.contains(day)) "skipped" else if (isDone) "completed" else if (frac > 0f) "partial" else "missed"}" }
-            if (isToday && !isDone) {
-                cellModifier = cellModifier.border(1.5.dp, Color(habit.color), RoundedCornerShape(4.dp))
-            }
-            Box(modifier = cellModifier)
-        }
         }
     }
 }

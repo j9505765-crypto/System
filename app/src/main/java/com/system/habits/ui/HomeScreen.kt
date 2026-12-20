@@ -1,8 +1,13 @@
 package com.system.habits.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -22,7 +28,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +38,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import com.system.habits.data.CategoryEntity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +46,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -49,9 +60,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.system.habits.data.AppPrefs
 import com.system.habits.data.CardDensity
+import com.system.habits.data.DefaultSorting
 import com.system.habits.data.HabitEntity
 import com.system.habits.data.ScheduleType
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 @Composable
 fun HomeScreen(
@@ -90,6 +103,14 @@ fun HomeScreen(
         (categoryFilter == null || habit.categoryId == categoryFilter) &&
         (search.isBlank() || habit.name.contains(search, ignoreCase = true) || habit.description.contains(search, ignoreCase = true))
     }
+    // Long-press drag reordering (Manual sorting only; other sort modes order
+    // by name/progress/streak). Dragging a card swaps sortOrder with neighbours
+    // via onMove, so the new order persists in the local database.
+    val listState = rememberLazyListState()
+    var draggingId by remember { mutableStateOf<Long?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val dragSpacingPx = with(LocalDensity.current) { 12.dp.toPx() }
+    val manualSorting = prefs.defaultSorting == DefaultSorting.MANUAL
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -120,21 +141,39 @@ fun HomeScreen(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
                     )
                 }
+                Spacer(modifier = Modifier.size(8.dp))
+                // Purple add button in the header (reference layout): always
+                // visible, never floats over habit cards or their check buttons.
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF8F7FF5))
+                        .clickable { onAdd() }
+                        .semantics { contentDescription = "Add habit" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("+", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false)
+                }
             }
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                label = { Text("Search habits") },
+                placeholder = { Text("Search habits", maxLines = 1, softWrap = false) },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).height(52.dp)
             )
-            Row(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !showArchived && categoryFilter == null, onClick = { showArchived = false; categoryFilter = null }, label = { Text("All") })
-                FilterChip(selected = showArchived, onClick = { showArchived = true }, label = { Text("Archived") })
-                categories.take(4).forEach { cat ->
-                    FilterChip(selected = !showArchived && categoryFilter == cat.id, onClick = { showArchived = false; categoryFilter = cat.id }, label = { Text(cat.name) })
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(selected = !showArchived && categoryFilter == null, onClick = { showArchived = false; categoryFilter = null }, label = { Text("All", maxLines = 1, softWrap = false) })
+                FilterChip(selected = showArchived, onClick = { showArchived = true }, label = { Text("Archived", maxLines = 1, softWrap = false) })
+                categories.forEach { cat ->
+                    FilterChip(selected = !showArchived && categoryFilter == cat.id, onClick = { showArchived = false; categoryFilter = cat.id }, label = { Text(cat.name, maxLines = 1, softWrap = false) })
                 }
-                TextButton(onClick = { showCategories = true }) { Text("Categories") }
+                FilterChip(selected = showCategories, onClick = { showCategories = true }, label = { Text("Categories", maxLines = 1, softWrap = false) })
             }
             if (habits.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -148,9 +187,10 @@ fun HomeScreen(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp)
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
                 ) {
                     itemsIndexed(visibleHabits, key = { _, habit -> habit.id }) { index, habit ->
                         HabitCard(
@@ -171,19 +211,38 @@ fun HomeScreen(
                             todayValue = valuesByHabitDay[habit.id to today] ?: 0.0,
                             onSetValue = { v -> onSetValue(habit.id, today, v) },
                             onArchive = { onArchive(habit.id, !habit.archived) },
-                            categoryName = categories.find { it.id == habit.categoryId }?.name ?: ""
+                            categoryName = categories.find { it.id == habit.categoryId }?.name ?: "",
+                            showDragHandle = manualSorting && !showArchived && categoryFilter == null && search.isBlank(),
+                            isDragging = draggingId == habit.id,
+                            dragOffsetPx = if (draggingId == habit.id) dragOffsetY else 0f,
+                            onDragStart = { draggingId = habit.id; dragOffsetY = 0f },
+                            onDragBy = { dy ->
+                                dragOffsetY += dy
+                                val itemsInfo = listState.layoutInfo.visibleItemsInfo
+                                val info = itemsInfo.find { it.key == habit.id }
+                                val currentIndex = visibleHabits.indexOfFirst { it.id == habit.id }
+                                if (info != null && currentIndex >= 0) {
+                                    val center = info.offset + info.size / 2 + dragOffsetY
+                                    if (dragOffsetY > 0f && currentIndex < visibleHabits.lastIndex) {
+                                        val nextInfo = itemsInfo.find { it.key == visibleHabits[currentIndex + 1].id }
+                                        if (nextInfo != null && center > nextInfo.offset + nextInfo.size / 2) {
+                                            onMove(habit.id, 1)
+                                            dragOffsetY -= (info.size + dragSpacingPx)
+                                        }
+                                    } else if (dragOffsetY < 0f && currentIndex > 0) {
+                                        val prevInfo = itemsInfo.find { it.key == visibleHabits[currentIndex - 1].id }
+                                        if (prevInfo != null && center < prevInfo.offset + prevInfo.size / 2) {
+                                            onMove(habit.id, -1)
+                                            dragOffsetY += (prevInfo.size + dragSpacingPx)
+                                        }
+                                    }
+                                }
+                            },
+                            onDragEnd = { draggingId = null; dragOffsetY = 0f }
                         )
                     }
                 }
             }
-        }
-        ExtendedFloatingActionButton(
-            onClick = onAdd,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
-        ) {
-            Text("+  Add habit", fontWeight = FontWeight.SemiBold)
         }
     }
 
@@ -247,7 +306,13 @@ private fun HabitCard(
     todayValue: Double = 0.0,
     onSetValue: (Double) -> Unit = {},
     onArchive: () -> Unit = {},
-    categoryName: String = ""
+    categoryName: String = "",
+    showDragHandle: Boolean = false,
+    isDragging: Boolean = false,
+    dragOffsetPx: Float = 0f,
+    onDragStart: () -> Unit = {},
+    onDragBy: (Float) -> Unit = {},
+    onDragEnd: () -> Unit = {}
 ) {
     var menuOpen by remember(habit.id) { mutableStateOf(false) }
     val doneToday = completed.contains(today)
@@ -259,8 +324,18 @@ private fun HabitCard(
     val padding = if (compact) 12.dp else 16.dp
 
     Card(
-        modifier = Modifier.fillMaxWidth().clickable { onOpen() },
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (isDragging) Modifier
+                    .offset { IntOffset(0, dragOffsetPx.roundToInt()) }
+                    .zIndex(1f)
+                    .graphicsLayer { shadowElevation = 12.dp.toPx() }
+                else Modifier
+            )
+            .clickable { onOpen() },
         shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(padding)) {
@@ -282,6 +357,7 @@ private fun HabitCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    Spacer(modifier = Modifier.height(5.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         androidx.compose.material3.Surface(
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
@@ -292,17 +368,29 @@ private fun HabitCard(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (habit.isBad()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
-                        Text(
-                            BalanceLogic.scoringSummary(habit),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (categoryName.isNotBlank() && categoryName.length <= 18) {
+                            Text(
+                                categoryName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
+                    // Scoring text on its own full-width line below the badge so
+                    // "+10 on completion ..." is never squeeze-truncated (A1945388).
+                    Text(
+                        BalanceLogic.scoringSummary(habit),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
                 }
                 Box {
                     IconButton(
@@ -363,14 +451,43 @@ private fun HabitCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                if (showDragHandle) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .semantics { contentDescription = "Drag to reorder ${habit.name}. Long press and drag." }
+                            .pointerInput(habit.id, showDragHandle) {
+                                if (showDragHandle) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = { onDragStart() },
+                                        onDragEnd = { onDragEnd() },
+                                        onDragCancel = { onDragEnd() },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            onDragBy(dragAmount.y)
+                                        }
+                                    )
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "\u2630",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
                 if (canCompleteToday) {
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(CircleShape)
+                            .clip(RoundedCornerShape(14.dp))
                             .then(
                                 if (doneToday) Modifier.background(Color(habit.color))
-                                else Modifier.border(2.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                else Modifier.border(2.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
                             )
                             .semantics { contentDescription = if (doneToday) "Undo ${habit.name} for today" else "Complete ${habit.name} for today" }
                             .clickable { onToggleToday(!doneToday) },

@@ -1,7 +1,11 @@
 package com.system.habits.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.NavigationBar
@@ -17,6 +21,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -615,9 +625,52 @@ enum class MainTab(val label: String, val glyph: String) {
     DASHBOARD("Dashboard", "\u2302"),
     HABITS("Habits", "\u2630"),
     CALENDAR("Calendar", "\u25A6"),
-    STATISTICS("Statistics", "\u2197"),
+    STATISTICS("Stats", "\u2197"),
     BALANCE("Balance", "\u25C9"),
     SETTINGS("Settings", "\u2699")
+}
+
+/** One static ambient glow layer behind the whole app (no per-item backdrop
+ * blur, so scrolling stays cheap). Translucent card surfaces + thin outline
+ * borders over this layer produce the glass effect. */
+@Composable
+private fun GlassBackground() {
+    val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+    val accent = scheme.primary
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(scheme.background, scheme.surfaceVariant.copy(alpha = 0.30f), scheme.background)
+                )
+            )
+    ) {
+        Box(
+            modifier = Modifier
+                .align(androidx.compose.ui.Alignment.TopStart)
+                .offset(x = (-90).dp, y = (-70).dp)
+                .size(320.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        listOf(Color(0xFF8F7FF5).copy(alpha = 0.20f), Color.Transparent)
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .align(androidx.compose.ui.Alignment.BottomEnd)
+                .offset(x = 90.dp, y = 70.dp)
+                .size(360.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        listOf(accent.copy(alpha = 0.14f), Color.Transparent)
+                    )
+                )
+        )
+    }
 }
 
 @Composable
@@ -682,10 +735,15 @@ fun SystemAppRoot(vm: SystemViewModel) {
     }
 
     SystemTheme(themeMode = prefs.themeMode, accentColor = prefs.accentColor) {
-        Surface(modifier = Modifier.fillMaxSize(), color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            GlassBackground()
             Scaffold(
+                containerColor = Color.Transparent,
                 bottomBar = {
-                    NavigationBar {
+                    NavigationBar(
+                        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
+                        tonalElevation = 0.dp
+                    ) {
                         MainTab.entries.forEach { item ->
                             NavigationBarItem(
                                 selected = tab == item,
@@ -694,8 +752,20 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                     detailId = null
                                     closeForm()
                                 },
-                                icon = { Text(item.glyph, fontSize = 20.sp) },
-                                label = { Text(item.label) }
+                                icon = { Text(item.glyph, fontSize = 19.sp) },
+                                // Six tabs on ~360dp leave ~60dp per item: one-line
+                                // 10sp labels (softWrap off) so labels never break mid-word.
+                                label = {
+                                    Text(
+                                        item.label,
+                                        fontSize = 10.sp,
+                                        lineHeight = 12.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
                             )
                         }
                     }
@@ -784,7 +854,10 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                     prefs = prefs,
                                     balance = balance,
                                     onOpenBalance = { tab = MainTab.BALANCE },
-                                    onOpenHabit = { detailId = it }
+                                    onOpenHabit = { detailId = it },
+                                    onToggleToday = { habit, currentlyDone ->
+                                        vm.toggleDay(habit.id, LocalDate.now(), !currentlyDone)
+                                    }
                                 )
                             }
                             MainTab.HABITS -> {

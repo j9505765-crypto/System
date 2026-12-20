@@ -37,13 +37,21 @@ fun SystemTheme(
             onPrimaryContainer = Color(0xFFF5F5F5),
             secondary = Color(0xFFA8A8A8),
             onSecondary = Color(0xFF121212),
-            background = if (themeMode == ThemeMode.BLACK) Color.Black else Color(0xFF0B0B0F),
+            // Glass surfaces: translucent fills over the ambient glow layer drawn
+            // in AppRoot. No per-item backdrop blur (scroll performance); the
+            // translucency + thin outline borders give the glass feel cheaply.
+            background = if (themeMode == ThemeMode.BLACK) Color.Black else Color(0xFF0B0C12),
             onBackground = Color(0xFFF5F5F5),
-            surface = if (themeMode == ThemeMode.BLACK) Color(0xFF0A0A0E) else Color(0xFF17171E),
+            surface = if (themeMode == ThemeMode.BLACK) Color(0xE60A0A0E) else Color(0xCC161922),
             onSurface = Color(0xFFF5F5F5),
-            surfaceVariant = if (themeMode == ThemeMode.BLACK) Color(0xFF17171C) else Color(0xFF23232C),
-            onSurfaceVariant = Color(0xFFB8B8B8),
-            outline = Color(0xFF2E2E3A),
+            surfaceVariant = if (themeMode == ThemeMode.BLACK) Color(0xCC17171C) else Color(0xB3222633),
+            surfaceContainerLowest = if (themeMode == ThemeMode.BLACK) Color(0xE60A0A0E) else Color(0xCC12141C),
+            surfaceContainerLow = if (themeMode == ThemeMode.BLACK) Color(0xE60C0C10) else Color(0xCC171A24),
+            surfaceContainer = if (themeMode == ThemeMode.BLACK) Color(0xE60A0A0E) else Color(0xCC161922),
+            surfaceContainerHigh = if (themeMode == ThemeMode.BLACK) Color(0xD914141A) else Color(0xD91E222E),
+            surfaceContainerHighest = if (themeMode == ThemeMode.BLACK) Color(0xD91A1A20) else Color(0xD9262A38),
+            onSurfaceVariant = Color(0xFFB8BCC9),
+            outline = Color(0xFF3A4050),
             error = Color(0xFFF87171)
         )
     } else {
@@ -56,7 +64,7 @@ fun SystemTheme(
             onSecondary = Color.White,
             background = Color(0xFFFAFAFA),
             onBackground = Color(0xFF1A1A1A),
-            surface = Color.White,
+            surface = Color(0xEBFFFFFF),
             onSurface = Color(0xFF1A1A1A),
             surfaceVariant = Color(0xFFEDEDED),
             onSurfaceVariant = Color(0xFF616161),
@@ -70,7 +78,8 @@ fun SystemTheme(
         titleSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp),
         bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 21.sp),
         bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
-        labelMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp)
+        labelMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp),
+        labelSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp)
     )
     val shapes = Shapes(
         small = RoundedCornerShape(8.dp),

@@ -172,6 +172,30 @@ fun lastScheduledDays(habit: HabitEntity, today: LocalDate, count: Int): List<Lo
     return days.takeLast(count)
 }
 
+// Habit-card completion grid: a FIXED 14 x 2 cell matrix. Cell size is always
+// derived from the available width divided by the fixed column count, and
+// short histories are front-padded with neutral null cells. This prevents the
+// v3.0.0 defect where a habit created today (exactly 1 scheduled day) rendered
+// as one giant full-width square.
+const val HABIT_GRID_COLUMNS = 14
+const val HABIT_GRID_ROWS = 2
+const val HABIT_GRID_CELLS = HABIT_GRID_COLUMNS * HABIT_GRID_ROWS
+
+fun paddedGridDays(days: List<LocalDate>, totalCells: Int = HABIT_GRID_CELLS): List<LocalDate?> {
+    if (totalCells <= 0) return emptyList()
+    val taken = days.takeLast(totalCells)
+    return List((totalCells - taken.size).coerceAtLeast(0)) { null } + taken
+}
+
+fun gridCellSizeDp(availableWidthDp: Float, columns: Int = HABIT_GRID_COLUMNS, gapDp: Float = 3f): Float {
+    if (columns <= 0 || availableWidthDp <= 0f) return 0f
+    val gaps = gapDp * (columns - 1).coerceAtLeast(0)
+    return ((availableWidthDp - gaps) / columns).coerceAtLeast(0f)
+}
+
+fun gridRowCount(totalCells: Int, columns: Int = HABIT_GRID_COLUMNS): Int =
+    if (columns <= 0 || totalCells <= 0) 0 else (totalCells + columns - 1) / columns
+
 fun scheduleSummary(habit: HabitEntity): String = when (habit.schedule()) {
     ScheduleType.DAILY -> "Every day"
     ScheduleType.WEEKDAYS -> {

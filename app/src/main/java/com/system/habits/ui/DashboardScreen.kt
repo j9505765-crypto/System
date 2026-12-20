@@ -1,6 +1,8 @@
 package com.system.habits.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -22,8 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.system.habits.data.AppPrefs
 import com.system.habits.data.BalanceTransactionEntity
 import com.system.habits.data.CompletionEntity
@@ -40,7 +47,8 @@ fun DashboardScreen(
     balance: Long,
     onOpenBalance: () -> Unit,
     onOpenHabit: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onToggleToday: (HabitEntity, Boolean) -> Unit = { _, _ -> }
 ) {
     val today = remember { LocalDate.now() }
     val active = habits.filter { !it.archived }
@@ -80,10 +88,54 @@ fun DashboardScreen(
                         } else {
                             Text("$todayPct% done today", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        if (scheduledToday.isNotEmpty()) {
+                            Text("Today's habits", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            scheduledToday.forEach { habit ->
+                                val done = (completionsByHabit[habit.id] ?: emptySet()).contains(today)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { onOpenHabit(habit.id) }.padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    HabitIconTile(habit.icon, habit.color, size = 36.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(habit.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            if (done) "Done today" else "Due today",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (done) Color(habit.color) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .then(
+                                                if (done) Modifier.background(Color(habit.color))
+                                                else Modifier.border(2.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                                            )
+                                            .semantics { contentDescription = if (done) "Undo ${habit.name} for today" else "Complete ${habit.name} for today" }
+                                            .clickable { onToggleToday(habit, done) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            "\u2713",
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (done) textColorFor(habit.color) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 "balance" -> if (prefs.showBalanceCard) {
-                    Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    Card(shape = MaterialTheme.shapes.large, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         modifier = Modifier.fillMaxWidth().clickable { onOpenBalance() }) {
                         Column(modifier = Modifier.padding(if (compact) 12.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Balance", style = MaterialTheme.typography.titleSmall)
@@ -99,7 +151,7 @@ fun DashboardScreen(
                                 if (transactions.isEmpty()) Text("No transactions yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 transactions.take(4).forEach { tx ->
                                     Text("${tx.description} · ${BalanceLogic.formatSigned(tx.points)}", style = MaterialTheme.typography.bodySmall,
-                                        color = if (tx.points < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        color = if (tx.points < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                             Text("Tap for full Balance history", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -119,7 +171,7 @@ fun DashboardScreen(
                                 Text("Top habits", style = MaterialTheme.typography.labelMedium)
                                 top.forEach { (habit, pct) ->
                                     Row(modifier = Modifier.fillMaxWidth().clickable { onOpenHabit(habit.id) }, verticalAlignment = Alignment.CenterVertically) {
-                                        Text(habit.name, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                        Text(habit.name, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text("$pct%", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
@@ -151,7 +203,7 @@ private fun periodPercent(habits: List<HabitEntity>, done: Map<Long, Set<LocalDa
 
 @Composable
 private fun DashCard(title: String, content: @Composable () -> Unit) {
-    Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+    Card(shape = MaterialTheme.shapes.large, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             content()
@@ -162,8 +214,8 @@ private fun DashCard(title: String, content: @Composable () -> Unit) {
 @Composable
 private fun DashStat(label: String, value: String, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 

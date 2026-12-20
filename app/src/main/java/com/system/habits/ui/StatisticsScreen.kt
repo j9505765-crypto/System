@@ -1,5 +1,6 @@
 package com.system.habits.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -30,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.system.habits.data.HabitEntity
@@ -87,14 +89,14 @@ fun StatisticsScreen(
                 StatBigCard("Current streak", overall.currentStreak.toString(), Modifier.weight(1f))
                 StatBigCard("Best streak", overall.bestStreak.toString(), Modifier.weight(1f))
             }
-            Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth().clickable { onOpenBalance() }) {
+            Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth().clickable { onOpenBalance() }) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Balance", style = MaterialTheme.typography.titleSmall)
                     Text(BalanceLogic.formatSigned(balance) + " points", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = if (balance < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                     Text("Earned ${BalanceLogic.formatPoints(totalEarned)} · Deducted ${BalanceLogic.formatPoints(totalDeducted)} · Tap for full history", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text("Consistency", style = MaterialTheme.typography.titleSmall)
                     ConsistencyRow("Last 7 days", overall.last7Percent, accentColor)
@@ -104,7 +106,7 @@ fun StatisticsScreen(
                     if (mostMissed != null && active.size > 1) Text("Most missed in ${period.label.lowercase()}: ${mostMissed.first.name} (${mostMissed.second}%)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Last 14 days", style = MaterialTheme.typography.titleSmall)
                     Text("Share of scheduled habits completed each day", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -121,7 +123,7 @@ fun StatisticsScreen(
                     }
                 }
             }
-            Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Completion heatmap (last 12 weeks)", style = MaterialTheme.typography.titleSmall)
                     Text("Darker = more habits completed that day. Skipped days don't count as missed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -146,12 +148,12 @@ fun StatisticsScreen(
                 val completed = completionsByHabit[habit.id] ?: emptySet()
                 val streaks = computeStreaks(habit, completed, today, (skippedByHabit[habit.id] ?: emptySet()).map { it.toEpochDay() }.toSet())
                 val valueTotal = valuesByHabitDay.entries.filter { it.key.first == habit.id }.sumOf { it.value }
-                Card(shape = MaterialTheme.shapes.medium, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth().clickable { onOpen(habit.id) }) {
+                Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.medium, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth().clickable { onOpen(habit.id) }) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             HabitIconTile(habit.icon, habit.color, size = 38.dp)
                             Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
-                                Text(habit.name, style = MaterialTheme.typography.titleSmall)
+                                Text(habit.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("Streak ${streaks.current} · Best ${streaks.best} · ${completed.size} total" + if (habit.isQuantified()) " · ${formatValue(valueTotal)} ${habit.unit} all time" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(trackSummary(habit), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -186,10 +188,10 @@ private fun List<Int>.averageOrNullInt(): Int = if (isEmpty()) 0 else (sum() / s
 
 @Composable
 private fun StatBigCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(shape = MaterialTheme.shapes.medium, modifier = modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.medium, modifier = modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -197,7 +199,7 @@ private fun StatBigCard(label: String, value: String, modifier: Modifier = Modif
 @Composable
 private fun ConsistencyRow(label: String, percent: Int, accentColor: Int) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row { Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)); Text("$percent%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold) }
+        Row { Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis); Text("$percent%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
         Box(modifier = Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant)) {
             if (percent > 0) Box(modifier = Modifier.fillMaxWidth((percent / 100f).coerceIn(0f, 1f)).height(9.dp).clip(RoundedCornerShape(50)).background(Color(accentColor)))
         }

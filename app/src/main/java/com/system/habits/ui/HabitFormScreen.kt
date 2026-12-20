@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -284,9 +286,10 @@ fun HabitFormScreen(
             Button(
                 onClick = { save() },
                 shape = RoundedCornerShape(50.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8F7FF5), contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White),
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF9A8BFF), Color(0xFF7F6BEF))), RoundedCornerShape(50.dp))
                     .navigationBarsPadding().imePadding().height(58.dp)
             ) {
                 Text(if (initial == null) "Save" else "Save changes", fontWeight = FontWeight.Bold, fontSize = 17.sp)
@@ -691,7 +694,7 @@ private fun HabitTimePickerDialog(form: HabitFormState) {
             is24Hour = false
         )
         Dialog(onDismissRequest = { form.showTimePicker = false }) {
-            Card(shape = MaterialTheme.shapes.large) {
+            Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large) {
                 Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     TimePicker(state = pickerState)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

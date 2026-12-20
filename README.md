@@ -1,14 +1,73 @@
-# LevelUp — Personal Habit Tracker (Android v3.0.0)
+# LevelUp — Personal Habit Tracker (Android v3.1.0)
 
 LevelUp is a premium, offline-first Android habit tracker built with
-Kotlin and Jetpack Compose. v3.0.0 is a full upgrade of the previous
-System v1/v2 app: **same package `com.system.habits`**, same local data,
-same install — just rebranded from System to LevelUp with a new
-"Level Steps" launcher icon (colourful ascending staircase blocks on
-deep charcoal). Upgrading from v2.0.0 keeps all habits, history,
-Balance, transactions, settings and reminders.
+Kotlin and Jetpack Compose. v3.1.0 upgrades the v3.0.0 release in the
+same codebase: **same package `com.system.habits`**, same local data,
+same install. Upgrading keeps all habits, history, Balance,
+transactions, settings and reminders — no data migration changes.
 
-Package: `com.system.habits` · Version `3.0.0` (`versionCode 3`) · minSdk 26 · targetSdk 34
+Package: `com.system.habits` · Version `3.1.0` (`versionCode 5`) · minSdk 26 · targetSdk 34
+
+## What's new in v3.1.0
+
+- **Real-device UI fixes** (from the v3.0.0 phone screenshot): the habit
+  completion grid is now a fixed 14×2 small-square matrix, front-padded
+  with neutral cells for short histories — a habit created today shows
+  27 small neutral squares + today, never one giant square. Bottom-nav
+  labels render on one line ("Stats" short label, 10sp, no mid-word
+  wraps). Points text sits on its own line under the GOOD/BAD badge so
+  it never truncates. The yellow "+ Add habit" pill that covered cards
+  is gone — a purple + button in the header adds habits, and the
+  completion check button (now a rounded square) is never covered.
+  Search is a compact 52dp field; All/Archived/categories/Categories
+  are consistent scrollable filter chips.
+- **Glassmorphism, performance-first**: one static ambient glow layer
+  behind the app plus translucent glass card surfaces with thin light
+  borders. No per-item backdrop blur, so scrolling and grids stay fast
+  on mid-range phones.
+- **Dashboard quick-complete**: today's scheduled habits listed on the
+  Dashboard with one-tap complete/undo and tap-to-open detail.
+- **Long-press drag reorder** on the Habits tab (Manual sorting,
+  unfiltered list): drag a card by its handle to reorder; order
+  persists. Move up/down menu remains as an accessible alternative.
+- **Official icon**: colourful ascending steps with a glowing upward
+  arrow (purple→blue→cyan→green→orange) on dark navy (`#070B1A`),
+  generated for all launcher densities, adaptive icons (safe-zone
+  foreground) and the splash screen. Recognisable down to 36px.
+
+## Design notes (v3.1.0)
+
+Researched against UIverse (uiverse.io: Buttons, Cards, Inputs, Toggle
+switches, Loaders, Tooltips — `/styles` redirects to a 404, categories
+were reached from the site sidebar) and mistranslated deliberately into
+native Compose, not copied: UIverse elements are MIT-licensed per the
+site ("100% Free for personal and commercial use"), but LevelUp uses
+only the visual/interaction concepts, reimplemented originally in
+Kotlin — no HTML/CSS or web assets are pasted in.
+
+Chosen patterns, and why:
+
+- **Primary actions** (Save, Add): one restrained purple pill/gradient —
+  stand-alone standouts; UIverse's flashier multi-colour/glow buttons
+  were rejected as noise. Secondary actions stay quiet glass/outline,
+  destructive actions use the error colour and confirm first.
+- **Icon buttons / FABs**: 48dp touch targets, purple + in the header
+  instead of a floating pill (the v3.0.0 pill covered completion
+  buttons on the user's phone).
+- **Toggles/checkboxes/radios**: standard Material pill switches and
+  radios — UIverse's novelty toggles sacrifice clarity.
+- **Segmented controls**: HabitKit-style pill tracks already in use
+  (Build/Quit, Yes-No/Count/Measure).
+- **Text fields/search**: rounded dark outline fields; compact 52dp
+  search with placeholder (no floating label eating height).
+- **Cards**: HabitKit contribution grids stay primary; glass surfaces
+  (translucent fills, thin light borders, one static ambient glow
+  layer — no per-item backdrop blur) are applied consistently.
+- **Progress**: grids/progress bars, not circular charts as the main
+  visual.
+- **Loaders/tooltips**: no decorative loading screens (local-first UI
+  is instant); long-press semantics labels serve as the mobile
+  equivalent of tooltips.
 
 ## What's new in V3
 
@@ -33,8 +92,8 @@ Package: `com.system.habits` · Version `3.0.0` (`versionCode 3`) · minSdk 26 �
   (preserved in backups). Future dates can hold notes but can't be marked.
 - **Categories & organisation** — custom categories (create/rename/delete),
   filter chips, habit search, sorting, archive/restore (history kept),
-  custom colours, icons and emoji. Habit reordering uses working
-  Move up/down controls (there is no fake drag-and-drop claim).
+  custom colours, icons and emoji. Habit reordering: long-press drag
+  in Manual sorting plus working Move up/down menu controls.
 - **Icon picker** — the New/Edit Habit form opens a full picker with
   Icon|Emoji modes, working search, and categorised grids (AndroidX core
   icons plus emoji sets for sports, food, nature/health and study).
