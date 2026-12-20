@@ -1,0 +1,252 @@
+package com.system.habits.ui
+
+import com.system.habits.data.DefaultSorting
+import com.system.habits.data.HabitEntity
+import com.system.habits.data.ScheduleType
+import java.time.DayOfWeek
+import java.time.LocalDate
+
+val HABIT_COLORS: List<Int> = listOf(
+    0xFFE91E63.toInt(), 0xFF2196F3.toInt(), 0xFFFF9800.toInt(), 0xFF4CAF50.toInt(),
+    0xFF9C27B0.toInt(), 0xFF00BCD4.toInt(), 0xFFF44336.toInt(), 0xFF3F51B5.toInt(),
+    0xFF009688.toInt(), 0xFFFF5722.toInt(), 0xFF2DD4BF.toInt(), 0xFFFACC15.toInt()
+)
+val HABIT_COLOR_NAMES: List<String> = listOf(
+    "Pink", "Blue", "Orange", "Green", "Purple", "Cyan",
+    "Red", "Indigo", "Teal", "Deep orange", "Mint", "Yellow"
+)
+val HABIT_ICONS: List<String> = listOf(
+    "\u2713", "\u2605", "\u25CF", "\u25B2", "\u25C6", "\u2665",
+    "\u2691", "\u2600", "\u263E", "\u270E", "\u25CE", "\u2B22"
+)
+val ACCENT_COLORS: List<Int> = listOf(
+    0xFF2DD4BF.toInt(), 0xFF60A5FA.toInt(), 0xFFA78BFA.toInt(),
+    0xFFF472B6.toInt(), 0xFFFACC15.toInt(), 0xFFFB923C.toInt()
+)
+
+fun weekdayBit(date: LocalDate): Int = when (date.dayOfWeek) {
+    DayOfWeek.MONDAY -> 1
+    DayOfWeek.TUESDAY -> 2
+    DayOfWeek.WEDNESDAY -> 4
+    DayOfWeek.THURSDAY -> 8
+    DayOfWeek.FRIDAY -> 16
+    DayOfWeek.SATURDAY -> 32
+    DayOfWeek.SUNDAY -> 64
+}
+
+fun isScheduledOn(habit: HabitEntity, date: LocalDate): Boolean = when (habit.schedule()) {
+    ScheduleType.DAILY -> true
+    ScheduleType.WEEKDAYS -> (habit.weekdaysMask and weekdayBit(date)) != 0
+    ScheduleType.WEEKLY -> true
+    ScheduleType.CUSTOM -> {
+        val created = java.time.Instant.ofEpochMilli(habit.createdAt)
+            .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        val diff = date.toEpochDay() - created.toEpochDay()
+        diff >= 0 && diff % habit.customIntervalDays.coerceAtLeast(1).toLong() == 0L
+    }
+}
+
+fun createdDate(habit: HabitEntity): LocalDate =
+    java.time.Instant.ofEpochMilli(habit.createdAt)
+        .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+
+fun scheduledDays(habit: HabitEntity, from: LocalDate, to: LocalDate): List<LocalDate> {
+    if (to.isBefore(from)) return emptyList()
+    var d = from
+    val out = mutableListOf<LocalDate>()
+    while (!d.isAfter(to)) {
+        if (isScheduledOn(habit, d)) out.add(d)
+        d = d.plusDays(1)
+    }
+    return out
+}
+
+fun weekRange(date: LocalDate): Pair<LocalDate, LocalDate> {
+    val monday = date.minusDays((date.dayOfWeek.value - 1).toLong())
+    return monday to monday.plusDays(6)
+}
+
+fun monthRange(date: LocalDate): Pair<LocalDate, LocalDate> =
+    date.withDayOfMonth(1) to date.withDayOfMonth(date.lengthOfMonth())
+
+fun completionsInPeriod(completed: Set<LocalDate>, from: LocalDate, to: LocalDate): Int =
+    completed.count { !it.isBefore(from) && !it.isAfter(to) }
+
+fun periodTarget(habit: HabitEntity, from: LocalDate, to: LocalDate): Int = when (habit.schedule()) {
+    ScheduleType.WEEKLY -> {
+        val (wFrom, _) = weekRange(from)
+        val (_, wTo) = weekRange(to)
+        val weeks = ((wTo.toEpochDay() - wFrom.toEpochDay()) / 7 + 1).toInt().coerceAtLeast(1)
+        habit.weeklyTarget.coerceIn(1, 7) * weeks
+    }
+    else -> scheduledDays(habit, from, to).size
+}
+
+data class Streaks(val current: Int, val best: Int)
+
+fun computeStreaks(habit: HabitEntity, completed: Set<LocalDate>, today: LocalDate): Streaks {
+    if (habit.schedule() == ScheduleType.WEEKLY) {
+        val target = habit.weeklyTarget.coerceIn(1, 7)
+        var weekStart = weekRange(createdDate(habit)).first
+        val thisWeekStart = weekRange(today).first
+        var best = 0
+        var run = 0
+        var runBeforeCurrentWeek = 0
+        while (!weekStart.isAfter(thisWeekStart)) {
+            val count = completionsInPeriod(completed, weekStart, weekStart.plusDays(6))
+            if (weekStart == thisWeekStart) runBeforeCurrentWeek = run
+            if (count >= target) {
+                run++
+                if (run > best) best = run
+            } else {
+                run = 0
+            }
+            weekStart = weekStart.plusWeeks(1)
+        }
+        val thisWeekCount = completionsInPeriod(completed, thisWeekStart, thisWeekStart.plusDays(6))
+        val current = if (thisWeekCount >= target) run else runBeforeCurrentWeek
+        return Streaks(current, best)
+    }
+    val days = scheduledDays(habit, createdDate(habit), today)
+    var best = 0
+    var run = 0
+    var current = 0
+    for ((index, day) in days.withIndex()) {
+        if (completed.contains(day)) {
+            run++
+            if (run > best) best = run
+        } else {
+            run = 0
+        }
+        if (index == days.lastIndex) {
+            current = if (completed.contains(day)) run else {
+                // Today scheduled but not done yet does not break the streak yet:
+                // current reflects the run ending at the previous scheduled day.
+                var r = 0
+                var i = index - 1
+                while (i >= 0 && completed.contains(days[i])) { r++; i-- }
+                r
+            }
+        }
+    }
+    if (days.isEmpty()) return Streaks(0, 0)
+    return Streaks(current, best)
+}
+
+fun completionPercent(habit: HabitEntity, completed: Set<LocalDate>, today: LocalDate): Int {
+    val days = scheduledDays(habit, createdDate(habit), today)
+    if (days.isEmpty()) return 0
+    val done = days.count { completed.contains(it) }
+    return ((done * 100.0) / days.size).roundToInt()
+}
+
+fun lastScheduledDays(habit: HabitEntity, today: LocalDate, count: Int): List<LocalDate> {
+    val days = scheduledDays(habit, createdDate(habit).minusDays(400), today)
+    return days.takeLast(count)
+}
+
+fun scheduleSummary(habit: HabitEntity): String = when (habit.schedule()) {
+    ScheduleType.DAILY -> "Every day"
+    ScheduleType.WEEKDAYS -> {
+        val names = listOf(
+            DayOfWeek.MONDAY to "Mon", DayOfWeek.TUESDAY to "Tue", DayOfWeek.WEDNESDAY to "Wed",
+            DayOfWeek.THURSDAY to "Thu", DayOfWeek.FRIDAY to "Fri", DayOfWeek.SATURDAY to "Sat",
+            DayOfWeek.SUNDAY to "Sun"
+        ).filter { (habit.weekdaysMask and weekdayBitFor(it.first)) != 0 }.map { it.second }
+        if (names.isEmpty()) "No days selected" else names.joinToString(", ")
+    }
+    ScheduleType.WEEKLY -> "${habit.weeklyTarget.coerceIn(1, 7)}x per week"
+    ScheduleType.CUSTOM -> "Every ${habit.customIntervalDays.coerceAtLeast(1)} day${if (habit.customIntervalDays == 1) "" else "s"}"
+}
+
+fun weekdayBitFor(day: DayOfWeek): Int = when (day) {
+    DayOfWeek.MONDAY -> 1
+    DayOfWeek.TUESDAY -> 2
+    DayOfWeek.WEDNESDAY -> 4
+    DayOfWeek.THURSDAY -> 8
+    DayOfWeek.FRIDAY -> 16
+    DayOfWeek.SATURDAY -> 32
+    DayOfWeek.SUNDAY -> 64
+}
+
+fun formatMinutes(minutes: Int): String {
+    val h24 = (minutes / 60) % 24
+    val m = minutes % 60
+    val suffix = if (h24 >= 12) "PM" else "AM"
+    val h12 = if (h24 % 12 == 0) 12 else h24 % 12
+    return "$h12:${String.format("%02d", m)} $suffix"
+}
+
+fun sortHabits(
+    habits: List<HabitEntity>,
+    completionsByHabit: Map<Long, Set<LocalDate>>,
+    sorting: DefaultSorting,
+    today: LocalDate
+): List<HabitEntity> = when (sorting) {
+    DefaultSorting.MANUAL -> habits.sortedWith(compareBy({ it.sortOrder }, { it.createdAt }))
+    DefaultSorting.NAME -> habits.sortedBy { it.name.lowercase() }
+    DefaultSorting.PROGRESS -> habits.sortedByDescending {
+        completionPercent(it, completionsByHabit[it.id] ?: emptySet(), today)
+    }
+    DefaultSorting.STREAK -> habits.sortedByDescending {
+        computeStreaks(it, completionsByHabit[it.id] ?: emptySet(), today).current
+    }
+}
+
+private fun Double.roundToInt(): Int = kotlin.math.round(this).toInt()
+
+data class OverallStats(
+    val completionPercent: Int,
+    val totalCompletions: Int,
+    val currentStreak: Int,
+    val bestStreak: Int,
+    val last7Percent: Int,
+    val last30Percent: Int
+)
+
+fun overallStats(
+    habits: List<HabitEntity>,
+    completionsByHabit: Map<Long, Set<LocalDate>>,
+    today: LocalDate
+): OverallStats {
+    val total = completionsByHabit.values.sumOf { it.size }
+    val currents = habits.map { computeStreaks(it, completionsByHabit[it.id] ?: emptySet(), today) }
+    fun percentIn(from: LocalDate, to: LocalDate): Int {
+        var scheduled = 0
+        var done = 0
+        habits.forEach { habit ->
+            val days = scheduledDays(habit, maxOf(from, createdDate(habit)), to)
+            scheduled += days.size
+            val completed = completionsByHabit[habit.id] ?: emptySet()
+            done += days.count { completed.contains(it) }
+        }
+        if (scheduled == 0) return 0
+        return ((done * 100.0) / scheduled).roundToInt()
+    }
+    val earliest = habits.minOfOrNull { createdDate(it) } ?: today
+    return OverallStats(
+        completionPercent = percentIn(earliest, today),
+        totalCompletions = total,
+        currentStreak = currents.maxOfOrNull { it.current } ?: 0,
+        bestStreak = currents.maxOfOrNull { it.best } ?: 0,
+        last7Percent = percentIn(today.minusDays(6), today),
+        last30Percent = percentIn(today.minusDays(29), today)
+    )
+}
+
+fun dayPercent(
+    habits: List<HabitEntity>,
+    completionsByHabit: Map<Long, Set<LocalDate>>,
+    day: LocalDate
+): Int {
+    var scheduled = 0
+    var done = 0
+    habits.forEach { habit ->
+        if (isScheduledOn(habit, day) && !createdDate(habit).isAfter(day)) {
+            scheduled++
+            if ((completionsByHabit[habit.id] ?: emptySet()).contains(day)) done++
+        }
+    }
+    if (scheduled == 0) return 0
+    return ((done * 100.0) / scheduled).roundToInt()
+}

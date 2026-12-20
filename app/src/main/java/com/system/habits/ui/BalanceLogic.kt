@@ -1,0 +1,209 @@
+package com.system.habits.ui
+
+import com.system.habits.data.HabitEntity
+import com.system.habits.data.PenaltyFrequency
+import java.time.LocalDate
+import java.time.YearMonth
+
+object BalanceLogic {
+    const val AUTO_CHARGE_AMOUNT = 25L
+    const val AUTO_CHARGE_INTERVAL_MILLIS = 86_400_000L
+
+    fun saturatingAdd(a: Long, b: Long): Long {
+        val r = a + b
+        // Overflow detection: sign flips when adding opposite-sign operands that should keep sign.
+        if (((a xor r) and (b xor r)) < 0) {
+            return if (a > 0) Long.MAX_VALUE else Long.MIN_VALUE
+        }
+        return r
+    }
+
+    fun parsePoints(raw: String): Long? {
+        val cleaned = raw.trim().replace(",", "").replace(" ", "")
+        if (cleaned.isEmpty()) return null
+        return cleaned.toLongOrNull()
+    }
+
+    fun formatPoints(points: Long): String {
+        val negative = points < 0
+        val digits = if (negative && points != Long.MIN_VALUE) (-points).toString() else points.toString().removePrefix("-")
+        val sb = StringBuilder()
+        var count = 0
+        for (i in digits.indices.reversed()) {
+            if (count == 3) {
+                sb.append(',')
+                count = 0
+            }
+            sb.append(digits[i])
+            count++
+        }
+        val grouped = sb.reverse().toString()
+        return if (negative) "-$grouped" else grouped
+    }
+
+    fun formatSigned(points: Long): String = when {
+        points > 0 -> "+" + formatPoints(points)
+        points < 0 -> formatPoints(points)
+        else -> "0"
+    }
+
+    fun scoringStartDate(habit: HabitEntity): LocalDate =
+        if (habit.scoringStartEpochDay > 0) LocalDate.ofEpochDay(habit.scoringStartEpochDay)
+        else createdDate(habit)
+
+    fun goodRewardRef(habitId: Long, epochDay: Long) = "good-reward:$habitId:$epochDay"
+    fun goodMissedRef(habitId: Long, epochDay: Long) = "good-missed:$habitId:$epochDay"
+    fun goodMissedWeekRef(habitId: Long, weekStartEpochDay: Long) = "good-missed-week:$habitId:$weekStartEpochDay"
+    fun badAvoidRef(habitId: Long, periodEpochDay: Long) = "bad-avoid:$habitId:$periodEpochDay"
+    fun badOccurrenceRef(eventId: Long) = "bad-occ:$eventId"
+    fun badOccurrenceDayRef(habitId: Long, epochDay: Long) = "bad-occ-day:$habitId:$epochDay"
+    fun badOccurrenceCustomRef(habitId: Long, epochDay: Long, cumulativeCount: Int) =
+        "bad-occ-custom:$habitId:$epochDay:$cumulativeCount"
+    fun autoChargeRef(scheduledAtMillis: Long) = "auto-negative:$scheduledAtMillis"
+    fun lateCompletionReversalRef(habitId: Long, epochDay: Long) = "good-missed-reversal:$habitId:$epochDay"
+    fun occurrenceUndoRef(eventId: Long) = "bad-occ-undo:$eventId"
+
+    fun avoidancePeriodEpochDay(habit: HabitEntity, date: LocalDate): Long =
+        if (habit.schedule() == com.system.habits.data.ScheduleType.WEEKLY) weekRange(date).first.toEpochDay()
+        else date.toEpochDay()
+
+    /**
+     * Missed scheduled days (< today) on/after scoring start, not completed.
+     * Only for non-weekly good habits; weekly habits use [missedWeeksForWeeklyGood].
+     */
+    fun missedDaysForGood(habit: HabitEntity, completed: Set<LocalDate>, today: LocalDate): List<LocalDate> {
+        if (!habit.isGood()) return emptyList()
+        if (habit.schedule() == com.system.habits.data.ScheduleType.WEEKLY) return emptyList()
+        val start = maxOf(scoringStartDate(habit), createdDate(habit))
+        val end = today.minusDays(1)
+        if (end.isBefore(start)) return emptyList()
+        return scheduledDays(habit, start, end).filter { !completed.contains(it) }
+    }
+
+    /**
+     * Fully-ended weeks before the current week whose completion count is below target.
+     * Returns week-start dates.
+     */
+    fun missedWeeksForWeeklyGood(habit: HabitEntity, completed: Set<LocalDate>, today: LocalDate): List<LocalDate> {
+        if (!habit.isGood() || habit.schedule() != com.system.habits.data.ScheduleType.WEEKLY) return emptyList()
+        val start = maxOf(scoringStartDate(habit), createdDate(habit))
+        val target = habit.weeklyTarget.coerceIn(1, 7)
+        var weekStart = weekRange(start).first
+        val currentWeekStart = weekRange(today).first
+        val out = mutableListOf<LocalDate>()
+        while (weekStart.isBefore(currentWeekStart)) {
+            val weekEnd = weekStart.plusDays(6)
+            if (!weekEnd.isBefore(start) && !weekEnd.isAfter(today.minusDays(1))) {
+                val count = completionsInPeriod(completed, weekStart, weekEnd)
+                if (count < target) out.add(weekStart)
+            }
+            weekStart = weekStart.plusWeeks(1)
+        }
+        return out
+    }
+
+    fun shouldPenalizeOccurrence(
+        frequency: PenaltyFrequency,
+        priorOccurrencesToday: Int,
+        customEvery: Long
+    ): Boolean {
+        val thisIndex = priorOccurrencesToday + 1
+        return when (frequency) {
+            PenaltyFrequency.PER_OCCURRENCE -> true
+            PenaltyFrequency.PER_DAY -> priorOccurrencesToday == 0
+            PenaltyFrequency.CUSTOM -> {
+                val every = customEvery.coerceAtLeast(1)
+                thisIndex.toLong() % every == 0L
+            }
+        }
+    }
+
+    data class AutoChargePlan(
+        val scheduledTimestamps: List<Long>,
+        val newBalance: Long,
+        val lastProcessedTimestamp: Long,
+        val nextChargeTimestamp: Long
+    )
+
+    /**
+     * Pure planner for automatic negative-balance charges. Fake-clock friendly:
+     * all times are explicit millisecond parameters, never the wall clock.
+     */
+    fun planAutoCharges(
+        balance: Long,
+        lastProcessedTimestamp: Long,
+        nextChargeTimestamp: Long,
+        chargeAmount: Long = AUTO_CHARGE_AMOUNT,
+        intervalMillis: Long = AUTO_CHARGE_INTERVAL_MILLIS,
+        nowMillis: Long
+    ): AutoChargePlan {
+        val interval = intervalMillis.coerceAtLeast(1L)
+        val amount = chargeAmount.coerceAtLeast(0)
+        if (balance >= 0) {
+            return AutoChargePlan(emptyList(), balance, lastProcessedTimestamp, 0L)
+        }
+        val effectiveNext = if (nextChargeTimestamp > 0) nextChargeTimestamp else nowMillis + interval
+        if (nowMillis < effectiveNext) {
+            return AutoChargePlan(emptyList(), balance, lastProcessedTimestamp, effectiveNext)
+        }
+        var bal = balance
+        var last = lastProcessedTimestamp
+        var next = effectiveNext
+        val charges = mutableListOf<Long>()
+        while (next <= nowMillis) {
+            charges.add(next)
+            bal = saturatingAdd(bal, -amount)
+            last = next
+            next += interval
+            if (charges.size > 100_000) break
+        }
+        return AutoChargePlan(charges, bal, last, next)
+    }
+
+    fun adjustNextCharge(balance: Long, nextChargeTimestamp: Long, nowMillis: Long, intervalMillis: Long): Long = when {
+        balance >= 0 -> 0L
+        nextChargeTimestamp > 0 -> nextChargeTimestamp
+        else -> nowMillis + intervalMillis.coerceAtLeast(1L)
+    }
+
+    fun formatCountdown(diffMillis: Long): String {
+        if (diffMillis <= 0) return "due now"
+        val totalSeconds = diffMillis / 1000
+        val days = totalSeconds / 86_400
+        val hours = (totalSeconds % 86_400) / 3600
+        val minutes = (totalSeconds % 3600) / 60
+        return when {
+            days > 0 -> "${days}d ${hours}h"
+            hours > 0 -> "${hours}h ${minutes}m"
+            minutes > 0 -> "${minutes}m"
+            else -> "${totalSeconds}s"
+        }
+    }
+
+    fun totalEarned(transactions: List<com.system.habits.data.BalanceTransactionEntity>): Long =
+        transactions.filter { it.points > 0 }.fold(0L) { acc, tx -> saturatingAdd(acc, tx.points) }
+
+    fun totalDeducted(transactions: List<com.system.habits.data.BalanceTransactionEntity>): Long =
+        transactions.filter { it.points < 0 }.fold(0L) { acc, tx -> saturatingAdd(acc, -tx.points) }
+
+    fun netOnDay(transactions: List<com.system.habits.data.BalanceTransactionEntity>, epochDay: Long): Long =
+        transactions.filter { it.epochDay == epochDay }.fold(0L) { acc, tx -> saturatingAdd(acc, tx.points) }
+
+    fun netInMonth(
+        transactions: List<com.system.habits.data.BalanceTransactionEntity>,
+        month: YearMonth
+    ): Long = transactions
+        .filter { YearMonth.from(LocalDate.ofEpochDay(it.epochDay)) == month }
+        .fold(0L) { acc, tx -> saturatingAdd(acc, tx.points) }
+
+    fun scoringSummary(habit: HabitEntity): String = if (habit.isGood()) {
+        "+${formatPoints(habit.rewardPoints.coerceAtLeast(0))} on completion · −${formatPoints(habit.missedPenalty.coerceAtLeast(0))} when missed"
+    } else {
+        val freq = when (habit.penaltyFreq()) {
+            PenaltyFrequency.PER_OCCURRENCE -> "per occurrence"
+            PenaltyFrequency.PER_DAY -> "once per day it occurs"
+            PenaltyFrequency.CUSTOM -> "every ${habit.customPenaltyEvery.coerceAtLeast(1)}th occurrence"
+        }
+        "Avoid +${formatPoints(habit.avoidanceReward.coerceAtLeast(0))} · Occur −${formatPoints(habit.occurrencePenalty.coerceAtLeast(0))} ($freq)"
+    }
+}

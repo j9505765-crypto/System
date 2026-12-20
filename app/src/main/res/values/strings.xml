@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">System</string>
+    <string name="reminder_channel_name">Habit reminders</string>
+    <string name="reminder_channel_description">Reminders for your habits</string>
+</resources>

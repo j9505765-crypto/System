@@ -1,0 +1,128 @@
+package com.system.habits.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface HabitDao {
+    @Query("SELECT * FROM habits ORDER BY sortOrder ASC, createdAt ASC")
+    fun observeAll(): Flow<List<HabitEntity>>
+
+    @Query("SELECT * FROM habits WHERE id = :id")
+    suspend fun byId(id: Long): HabitEntity?
+
+    @Query("SELECT COUNT(*) FROM habits")
+    suspend fun count(): Int
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM habits")
+    suspend fun maxSortOrder(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(habit: HabitEntity): Long
+
+    @Query("DELETE FROM habits WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM habits")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface CompletionDao {
+    @Query("SELECT * FROM completions ORDER BY epochDay DESC")
+    fun observeAll(): Flow<List<CompletionEntity>>
+
+    @Query("SELECT * FROM completions WHERE habitId = :habitId ORDER BY epochDay DESC")
+    fun observeForHabit(habitId: Long): Flow<List<CompletionEntity>>
+
+    @Query("SELECT * FROM completions WHERE habitId = :habitId ORDER BY epochDay DESC")
+    suspend fun listForHabit(habitId: Long): List<CompletionEntity>
+
+    @Query("SELECT * FROM completions WHERE habitId = :habitId AND epochDay = :epochDay")
+    suspend fun onDay(habitId: Long, epochDay: Long): CompletionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(completion: CompletionEntity): Long
+
+    @Query("DELETE FROM completions WHERE habitId = :habitId AND epochDay = :epochDay")
+    suspend fun deleteOnDay(habitId: Long, epochDay: Long)
+
+    @Query("SELECT COUNT(*) FROM completions")
+    suspend fun count(): Int
+
+    @Query("DELETE FROM completions")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface HabitEventDao {
+    @Query("SELECT * FROM habit_events ORDER BY occurredAt DESC")
+    fun observeAll(): Flow<List<HabitEventEntity>>
+
+    @Query("SELECT * FROM habit_events WHERE habitId = :habitId ORDER BY occurredAt DESC")
+    fun observeForHabit(habitId: Long): Flow<List<HabitEventEntity>>
+
+    @Query("SELECT * FROM habit_events WHERE habitId = :habitId ORDER BY occurredAt DESC")
+    suspend fun listForHabit(habitId: Long): List<HabitEventEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(event: HabitEventEntity): Long
+
+    @Update
+    suspend fun update(event: HabitEventEntity)
+
+    @Query("DELETE FROM habit_events WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("SELECT COALESCE(SUM(occurrenceCount), 0) FROM habit_events WHERE habitId = :habitId AND epochDay = :epochDay")
+    suspend fun occurrenceCountOnDay(habitId: Long, epochDay: Long): Int
+
+    @Query("SELECT * FROM habit_events WHERE habitId = :habitId AND epochDay = :epochDay ORDER BY occurredAt DESC LIMIT 1")
+    suspend fun latestOnDay(habitId: Long, epochDay: Long): HabitEventEntity?
+
+    @Query("SELECT COUNT(*) FROM habit_events")
+    suspend fun count(): Int
+
+    @Query("DELETE FROM habit_events")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface BalanceDao {
+    @Query("SELECT * FROM balance_transactions ORDER BY occurredAt DESC, id DESC")
+    fun observeTransactions(): Flow<List<BalanceTransactionEntity>>
+
+    @Query("SELECT * FROM balance_transactions ORDER BY occurredAt DESC, id DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<BalanceTransactionEntity>>
+
+    @Query("SELECT * FROM balance_transactions WHERE referenceKey = :referenceKey")
+    suspend fun byReferenceKey(referenceKey: String): BalanceTransactionEntity?
+
+    @Query("SELECT * FROM balance_transactions WHERE habitId = :habitId ORDER BY occurredAt DESC")
+    fun observeForHabit(habitId: Long): Flow<List<BalanceTransactionEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTransaction(tx: BalanceTransactionEntity): Long
+
+    @Query("SELECT COUNT(*) FROM balance_transactions")
+    suspend fun transactionCount(): Int
+
+    @Query("DELETE FROM balance_transactions")
+    suspend fun deleteAllTransactions()
+
+    @Query("SELECT * FROM balance_settings WHERE id = 1")
+    fun observeSettings(): Flow<BalanceSettingsEntity?>
+
+    @Query("SELECT * FROM balance_settings WHERE id = 1")
+    suspend fun getSettings(): BalanceSettingsEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSettings(settings: BalanceSettingsEntity)
+
+    @Query("DELETE FROM balance_settings")
+    suspend fun deleteAllSettings()
+}
