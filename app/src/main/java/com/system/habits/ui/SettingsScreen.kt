@@ -25,9 +25,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -48,7 +48,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -57,10 +56,6 @@ import com.system.habits.data.AppPrefs
 import com.system.habits.data.CardDensity
 import com.system.habits.data.DefaultSorting
 import com.system.habits.data.ThemeMode
-import com.system.habits.cloud.BackupListItem
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
@@ -75,20 +70,8 @@ fun SettingsScreen(
     onNotificationsChange: (Boolean) -> Unit,
     onExportJson: () -> String,
     onImportJson: (String) -> Boolean,
+    onResetApp: () -> Unit = {},
     modifier: Modifier = Modifier,
-    cloudBackups: List<BackupListItem> = emptyList(),
-    cloudBusy: Boolean = false,
-    cloudMessage: String? = null,
-    onConnectGitHub: (String, String) -> Unit = { _, _ -> },
-    onDisconnectGitHub: () -> Unit = {},
-    onSaveRecoveryPassphrase: (String) -> Unit = {},
-    onBackupEnabledChange: (Boolean) -> Unit = {},
-    onBackupWifiOnlyChange: (Boolean) -> Unit = {},
-    onBackupAutoRetryChange: (Boolean) -> Unit = {},
-    onBackupRepoChange: (String) -> Unit = {},
-    onBackupNow: () -> Unit = {},
-    onRefreshBackups: () -> Unit = {},
-    onRestoreBackup: (BackupListItem, String?) -> Unit = { _, _ -> },
     onDashboardLayoutChange: (com.system.habits.data.DashboardLayout) -> Unit = {},
     onDashboardOrderChange: (String) -> Unit = {},
     onDashboardVisibilityChange: (Boolean, Boolean, Boolean) -> Unit = { _, _, _ -> },
@@ -101,13 +84,8 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var statusMessage by remember { mutableStateOf<String?>(null) }
-    var githubToken by remember { mutableStateOf("") }
-    var githubRepo by remember(prefs.backupRepo) { mutableStateOf(prefs.backupRepo) }
-    var recoveryPassphrase by remember { mutableStateOf("") }
-    var showBackups by remember { mutableStateOf(false) }
-    var restoreCandidate by remember { mutableStateOf<BackupListItem?>(null) }
-    var restorePassphrase by remember { mutableStateOf("") }
-    val cloudConnected = prefs.backupOwner.isNotBlank() && prefs.githubUser.isNotBlank()
+    var showResetWarning by remember { mutableStateOf(false) }
+    var showResetConfirm by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
@@ -263,199 +241,9 @@ fun SettingsScreen(
             ) { Text("Open Android notification settings") }
         }
 
-        SettingsCard(title = "GitHub cloud backup & restore") {
-            Text(
-                if (cloudConnected) "Connected as ${prefs.githubUser} \u00B7 ${prefs.backupOwner}/${prefs.backupRepo}"
-                else "Not connected on this phone yet. Local habits and Balance keep working offline; connect to enable encrypted backups.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                "Frequency: Every 5 hours (Android scheduling is approximate and may run a little early or late). Backups are encrypted containers in app-backups/ inside your private repository; older backups are kept, and nothing is uploaded to the public source repo.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (cloudConnected) {
-                OutlinedTextField(
-                    value = githubRepo,
-                    onValueChange = { githubRepo = it },
-                    label = { Text("Private backup repository name") },
-                    supportingText = { Text("Letters, numbers, dots, underscores and hyphens. Default: system-backups") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedButton(
-                    onClick = {
-                        val clean = githubRepo.trim().ifBlank { "system-backups" }
-                        githubRepo = clean
-                        onBackupRepoChange(clean)
-                        statusMessage = "Backup repository set to $clean. Reconnect if you switch accounts."
-                    },
-                    enabled = !cloudBusy,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Save repository name") }
-                OutlinedButton(onClick = onDisconnectGitHub, enabled = !cloudBusy, modifier = Modifier.fillMaxWidth()) {
-                    Text("Disconnect GitHub on this phone")
-                }
-            } else {
-                OutlinedTextField(
-                    value = githubToken,
-                    onValueChange = { githubToken = it },
-                    label = { Text("GitHub token (paste here only)") },
-                    supportingText = { Text("Use a fine-grained token limited to your private backup repo with Contents read/write. Never paste it in chat. It is stored only in Keystore-encrypted storage on this phone and is never hardcoded in the APK.") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = githubRepo,
-                    onValueChange = { githubRepo = it },
-                    label = { Text("Private backup repository name") },
-                    supportingText = { Text("Letters, numbers, dots, underscores and hyphens. Default: system-backups. A new repo is created private; a public repo is refused.") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Button(
-                    onClick = {
-                        if (githubToken.isBlank()) {
-                            statusMessage = "Paste a GitHub token first. Create it on GitHub for only this backup repository."
-                        } else {
-                            onConnectGitHub(githubToken, githubRepo)
-                            githubToken = ""
-                        }
-                    },
-                    enabled = !cloudBusy,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Connect GitHub") }
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Automatic backup", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        if (prefs.backupEnabled) "On \u2014 about every 5 hours when Android runs the job and a connection is available." else "Off \u2014 no automatic uploads will run.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(checked = prefs.backupEnabled, enabled = !cloudBusy, onCheckedChange = onBackupEnabledChange)
-            }
-            AboutRow("Last successful backup", formatCloudTime(prefs.lastBackupSuccessAt))
-            AboutRow(
-                "Next scheduled attempt",
-                if (!prefs.backupEnabled) "Automatic backup is off" else formatCloudTime(prefs.nextBackupAttemptAt, "Not scheduled yet")
-            )
-            AboutRow("Backup status", prefs.backupStatus.ifBlank { "idle" })
-            val shownCloudMessage = cloudMessage ?: prefs.backupMessage.takeIf { it.isNotBlank() }
-            if (cloudBusy) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text("Working\u2026", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            shownCloudMessage?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Backup only on Wi-Fi", style = MaterialTheme.typography.titleSmall)
-                    Text("When on, automatic uploads wait for an unmetered connection.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = prefs.backupWifiOnly, enabled = !cloudBusy, onCheckedChange = onBackupWifiOnlyChange)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Automatic retry", style = MaterialTheme.typography.titleSmall)
-                    Text("Retry failed uploads when connectivity returns.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = prefs.backupAutoRetry, enabled = !cloudBusy, onCheckedChange = onBackupAutoRetryChange)
-            }
-
-            OutlinedTextField(
-                value = recoveryPassphrase,
-                onValueChange = { recoveryPassphrase = it },
-                label = { Text("Recovery passphrase (for a new phone)") },
-                supportingText = {
-                    Text(
-                        if (prefs.hasRecoveryPassphrase) "A recovery passphrase is saved on this phone. Backups also carry a passphrase-wrapped key you can use after reinstalling."
-                        else "Optional but recommended: at least 8 characters. Backups made after you save one can be restored on a new phone with it."
-                    )
-                },
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedButton(
-                onClick = {
-                    if (recoveryPassphrase.length < 8) {
-                        statusMessage = "Use at least 8 characters for the recovery passphrase."
-                    } else {
-                        onSaveRecoveryPassphrase(recoveryPassphrase)
-                        recoveryPassphrase = ""
-                    }
-                },
-                enabled = !cloudBusy,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Save recovery passphrase") }
-
-            Button(onClick = onBackupNow, enabled = cloudConnected && !cloudBusy, modifier = Modifier.fillMaxWidth()) {
-                Text("Backup now")
-            }
-            OutlinedButton(
-                onClick = { showBackups = !showBackups },
-                enabled = cloudConnected && !cloudBusy,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text(if (showBackups) "Hide available backups" else "View available backups") }
-            OutlinedButton(
-                onClick = {
-                    showBackups = true
-                    onRefreshBackups()
-                },
-                enabled = cloudConnected && !cloudBusy,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Refresh backup list") }
-            OutlinedButton(
-                onClick = {
-                    showBackups = true
-                    onRefreshBackups()
-                },
-                enabled = cloudConnected && !cloudBusy,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Restore from GitHub") }
-
-            if (showBackups) {
-                if (!cloudConnected) {
-                    Text("Connect GitHub to list encrypted backups in app-backups/.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else if (cloudBackups.isEmpty()) {
-                    Text("No backups listed yet. Tap Refresh backup list after connecting or after a backup completes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    cloudBackups.forEach { item ->
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(item.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                listOfNotNull(item.createdAtMillis?.let { formatCloudTime(it) }, formatBackupSize(item.size)).joinToString(" \u00B7 "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            OutlinedButton(
-                                onClick = {
-                                    restoreCandidate = item
-                                    restorePassphrase = ""
-                                },
-                                enabled = !cloudBusy,
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Restore this backup") }
-                        }
-                    }
-                }
-            }
-            Text(
-                "Offline still works: habits, Balance and history stay local first. Failed uploads stay marked failed/pending and are retried when Android runs the job again; a failed upload never replaces your previous successful backup.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
         SettingsCard(title = "Backup") {
             Text(
-                "Export all habits and history to a JSON file, or import a backup. Importing replaces the current habits and history.",
+                "Export all habits and history to one local JSON file on this phone, or import such a file. Importing replaces the current habits and history.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -476,50 +264,79 @@ fun SettingsScreen(
             AboutRow("Habits", habitCount.toString())
             AboutRow("Completions", completionCount.toString())
             Text(
-                "Offline-first. No account or internet is needed for core features; everything is stored on this phone.",
+                "Completely local. No account, cloud sync or internet is needed; everything is stored only on this phone.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        SettingsCard(title = "Data & Reset") {
+            Text(
+                "LevelUp stores everything only on this phone. Resetting permanently deletes all habits, completion history, Balance points, transactions, categories, notes and preferences on this device. This cannot be undone \u2014 export a backup first if you might want it.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Button(
+                onClick = { showResetWarning = true },
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Reset App") }
+            statusMessage?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+
         Spacer(modifier = Modifier.height(20.dp))
     }
 
-    restoreCandidate?.let { item ->
-        val needsPassphrase = !prefs.hasRecoveryPassphrase
+    // Reset App, step 1: warning only. Nothing is erased on this tap.
+    if (showResetWarning) {
         AlertDialog(
-            onDismissRequest = { if (!cloudBusy) restoreCandidate = null },
-            title = { Text("Restore this backup?") },
+            onDismissRequest = { showResetWarning = false },
+            title = { Text("Reset LevelUp?") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(item.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "This downloads, decrypts and validates the selected encrypted backup, saves a safety snapshot of your current data first, then replaces local habits, history, Balance and supported settings. Nothing is overwritten silently.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    if (needsPassphrase) {
-                        OutlinedTextField(
-                            value = restorePassphrase,
-                            onValueChange = { restorePassphrase = it },
-                            label = { Text("Recovery passphrase for this backup") },
-                            supportingText = { Text("Required on this phone when no saved recovery passphrase can unlock it.") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
+                Text(
+                    "This permanently deletes every habit, all completion history, streaks and statistics, categories, daily notes, Balance points, the full transaction history and all preferences stored on this phone. There is no undo. Export a local backup first if you might want any of it back.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        onRestoreBackup(item, restorePassphrase.takeIf { it.isNotBlank() })
-                        restoreCandidate = null
-                        restorePassphrase = ""
+                        showResetWarning = false
+                        showResetConfirm = true
                     },
-                    enabled = !cloudBusy && (!needsPassphrase || restorePassphrase.isNotBlank())
-                ) { Text("Restore with safety snapshot") }
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Continue") }
             },
             dismissButton = {
-                TextButton(onClick = { restoreCandidate = null }, enabled = !cloudBusy) { Text("Cancel") }
+                TextButton(onClick = { showResetWarning = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    // Reset App, step 2: the only destructive confirmation. Erases everything.
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text("Erase everything?") },
+            text = {
+                Text(
+                    "Tap \u201CErase everything\u201D to permanently delete all LevelUp data on this phone and return to a fresh, empty app. This cannot be undone.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showResetConfirm = false
+                        onResetApp()
+                        statusMessage = "App reset. LevelUp is now fresh and empty."
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Erase everything") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") }
             }
         )
     }
@@ -527,7 +344,7 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsCard(title: String, content: @Composable () -> Unit) {
-    Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f))) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             content.invoke()
@@ -556,18 +373,6 @@ private fun AboutRow(label: String, value: String) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }
-}
-
-private val cloudTimeFormatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("d MMM yyyy · h:mm a", Locale.ENGLISH)
-
-private fun formatCloudTime(millis: Long, emptyLabel: String = "Never yet"): String =
-    if (millis <= 0) emptyLabel else Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(cloudTimeFormatter)
-
-private fun formatBackupSize(size: Long): String = when {
-    size >= 1024 * 1024 -> String.format(Locale.ENGLISH, "%.1f MB", size / (1024.0 * 1024.0))
-    size >= 1024 -> String.format(Locale.ENGLISH, "%.1f KB", size / 1024.0)
-    else -> "$size B"
 }
 
 @Composable

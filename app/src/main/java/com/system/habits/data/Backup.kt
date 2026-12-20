@@ -130,17 +130,14 @@ object Backup {
             po.put("cardDensity", p.cardDensity.name)
             po.put("defaultSorting", p.defaultSorting.name)
             po.put("notificationsEnabled", p.notificationsEnabled)
-            po.put("backupEnabled", p.backupEnabled)
-            po.put("backupWifiOnly", p.backupWifiOnly)
-            po.put("backupAutoRetry", p.backupAutoRetry)
-            po.put("backupRepo", p.backupRepo)
             po.put("dashboardLayout", p.dashboardLayout.name)
             po.put("dashboardOrder", p.dashboardOrder)
             po.put("showTodayCard", p.showTodayCard)
             po.put("showBalanceCard", p.showBalanceCard)
             po.put("showProgressCard", p.showProgressCard)
             po.put("graceDays", p.graceDays)
-            // Secrets (GitHub token, recovery passphrase) are never exported.
+            // No secrets are ever exported. LevelUp is local-only: cloud-sync keys
+            // from older (v3.1.0 and earlier) files are ignored on import below.
             root.put("prefs", po)
         }
         return root.toString(2)
@@ -288,10 +285,6 @@ object Backup {
                 defaultSorting = runCatching { DefaultSorting.valueOf(pObj.optString("defaultSorting", "MANUAL")) }.getOrDefault(DefaultSorting.MANUAL),
                 notificationsEnabled = pObj.optBoolean("notificationsEnabled", true),
                 seeded = true,
-                backupEnabled = pObj.optBoolean("backupEnabled", true),
-                backupWifiOnly = pObj.optBoolean("backupWifiOnly", false),
-                backupAutoRetry = pObj.optBoolean("backupAutoRetry", true),
-                backupRepo = pObj.optString("backupRepo", "system-backups").ifBlank { "system-backups" },
                 dashboardLayout = runCatching { DashboardLayout.valueOf(pObj.optString("dashboardLayout", "CLASSIC")) }.getOrDefault(DashboardLayout.CLASSIC),
                 dashboardOrder = pObj.optString("dashboardOrder", "today,balance,progress"),
                 showTodayCard = pObj.optBoolean("showTodayCard", true),

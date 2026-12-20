@@ -31,11 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.system.habits.SystemApplication
-import com.system.habits.cloud.BackupListItem
-import com.system.habits.cloud.BalanceChargeScheduler
-import com.system.habits.cloud.CloudBackupManager
-import com.system.habits.cloud.CloudBackupScheduler
-import com.system.habits.cloud.CloudSchedulePolicy
+import com.system.habits.data.BalanceChargeScheduler
 import com.system.habits.data.AppPrefs
 import com.system.habits.data.Backup
 import com.system.habits.data.CardDensity
@@ -91,23 +87,14 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
         viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
     )
 
-    private val cloudManager = CloudBackupManager(app.applicationContext, repo, repo.prefs)
-    private val _cloudBackups = MutableStateFlow<List<BackupListItem>>(emptyList())
-    val cloudBackups: StateFlow<List<BackupListItem>> = _cloudBackups
-    private val _cloudBusy = MutableStateFlow(false)
-    val cloudBusy: StateFlow<Boolean> = _cloudBusy
-    private val _cloudMessage = MutableStateFlow<String?>(null)
-    val cloudMessage: StateFlow<String?> = _cloudMessage
-
     init {
         viewModelScope.launch {
             repo.seedIfNeeded()
             repo.processPendingScoring()
             BalanceChargeScheduler.enqueuePeriodic(app.applicationContext)
-            val currentPrefs = repo.prefs.current()
-            if (currentPrefs.backupEnabled && currentPrefs.backupOwner.isNotBlank()) {
-                CloudBackupScheduler.enqueuePeriodic(app.applicationContext, currentPrefs.backupWifiOnly)
-            }
+            // v3.2.0: LevelUp is local-only. Drop legacy cloud-sync preference keys
+            // (local habits/history/Balance are untouched) and never enqueue cloud work again.
+            repo.prefs.clearLegacyCloudData()
             val enabled = repo.prefs.current().notificationsEnabled
             repo.habitsFlow.first().forEach { habit ->
                 ReminderScheduler.schedule(app.applicationContext, habit, enabled)
@@ -358,213 +345,6 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
         }
     }
 
-    private fun nextAttemptMillis(): Long =
-        System.currentTimeMillis() + CloudSchedulePolicy.BACKUP_INTERVAL_HOURS * 3_600_000L
-
-    private suspend fun scheduleCloudIfReady() {
-        val current = repo.prefs.current()
-        if (current.backupEnabled && current.backupOwner.isNotBlank()) {
-            CloudBackupScheduler.enqueuePeriodic(app.applicationContext, current.backupWifiOnly)
-            if (current.nextBackupAttemptAt == 0L) repo.prefs.setNextBackupAttempt(nextAttemptMillis())
-        } else if (!current.backupEnabled) {
-            CloudBackupScheduler.cancel(app.applicationContext)
-        }
-    }
-
-    private suspend fun refreshBackupsInternal(showMessage: Boolean) {
-        try {
-            val items = cloudManager.listBackups()
-            _cloudBackups.value = items
-            if (showMessage) {
-                _cloudMessage.value = if (items.isEmpty()) {
-                    "No backups found yet in app-backups/. Older successful backups are kept when they exist."
-                } else {
-                    "Found ${items.size} backup${if (items.size == 1) "" else "s"} in app-backups/. Tap Restore on the one you want."
-                }
-            }
-        } catch (e: Exception) {
-            if (showMessage) _cloudMessage.value = "Could not refresh the backup list: ${e.message}"
-        }
-    }
-
-    fun connectGitHub(token: String, repoName: String) {
-        if (_cloudBusy.value) return
-        viewModelScope.launch {
-            _cloudBusy.value = true
-            _cloudMessage.value = "Connecting to GitHub\u2026"
-            try {
-                val user = cloudManager.connect(token, repoName)
-                _cloudMessage.value = "Connected as $user. Encrypted backups will use the private app-backups/ folder."
-                scheduleCloudIfReady()
-                refreshBackupsInternal(showMessage = false)
-            } catch (e: Exception) {
-                val msg = "Could not connect: ${e.message}"
-                _cloudMessage.value = msg
-                try { repo.prefs.setBackupStatus("failed", msg) } catch (_: Exception) { }
-            } finally {
-                _cloudBusy.value = false
-            }
-        }
-    }
-
-    fun disconnectGitHub() {
-        if (_cloudBusy.value) return
-        viewModelScope.launch {
-            _cloudBusy.value = true
-            _cloudMessage.value = "Disconnecting GitHub on this phone\u2026"
-            try {
-                cloudManager.disconnect()
-                _cloudBackups.value = emptyList()
-                _cloudMessage.value = "GitHub disconnected on this phone. Local data is untouched and no remote backup was deleted."
-            } catch (e: Exception) {
-                _cloudMessage.value = "Could not disconnect: ${e.message}"
-            } finally {
-                _cloudBusy.value = false
-            }
-        }
-    }
-
-    fun saveRecoveryPassphrase(passphrase: String) {
-        if (_cloudBusy.value) return
-        viewModelScope.launch {
-            _cloudBusy.value = true
-            try {
-                cloudManager.saveRecoveryPassphrase(passphrase)
-                _cloudMessage.value = "Recovery passphrase saved on this phone. New backups can also be unlocked after reinstalling with it."
-            } catch (e: Exception) {
-                _cloudMessage.value = "Could not save the recovery passphrase: ${e.message}"
-            } finally {
-                _cloudBusy.value = false
-            }
-        }
-    }
-
-    fun setBackupEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            repo.prefs.setBackupEnabled(enabled)
-            if (enabled) {
-                val current = repo.prefs.current()
-                if (current.backupOwner.isNotBlank()) {
-                    CloudBackupScheduler.enqueuePeriodic(app.applicationContext, current.backupWifiOnly)
-                    if (current.nextBackupAttemptAt == 0L) repo.prefs.setNextBackupAttempt(nextAttemptMillis())
-                    _cloudMessage.value = "Automatic backup on \u2014 about every 5 hours when Android runs the job."
-                } else {
-                    _cloudMessage.value = "Automatic backup is on, but connect GitHub first so uploads have a private destination."
-                }
-            } else {
-                CloudBackupScheduler.cancel(app.applicationContext)
-                repo.prefs.setNextBackupAttempt(0)
-                _cloudMessage.value = "Automatic backup is off. Manual Backup now still works while GitHub is connected."
-            }
-        }
-    }
-
-    fun setBackupWifiOnly(wifiOnly: Boolean) {
-        viewModelScope.launch {
-            repo.prefs.setBackupWifiOnly(wifiOnly)
-            val current = repo.prefs.current()
-            if (current.backupEnabled && current.backupOwner.isNotBlank()) {
-                CloudBackupScheduler.reschedule(app.applicationContext, wifiOnly)
-            }
-            _cloudMessage.value = if (wifiOnly) "Automatic backups will wait for Wi-Fi (unmetered)." else "Automatic backups can use any available connection."
-        }
-    }
-
-    fun setBackupAutoRetry(retry: Boolean) {
-        viewModelScope.launch {
-            repo.prefs.setBackupAutoRetry(retry)
-            _cloudMessage.value = if (retry) "Failed uploads will be retried when connectivity returns." else "Failed uploads will not be retried automatically."
-        }
-    }
-
-    fun setBackupRepo(repoName: String) {
-        val clean = repoName.trim().ifBlank { "system-backups" }
-        viewModelScope.launch {
-            val current = repo.prefs.current()
-            if (current.backupOwner.isBlank()) {
-                repo.prefs.setBackupRepo(clean)
-                _cloudMessage.value = "Backup repository name saved: $clean. Connect GitHub to start encrypted backups."
-                return@launch
-            }
-            if (_cloudBusy.value) return@launch
-            _cloudBusy.value = true
-            _cloudMessage.value = "Switching the private backup repository to $clean\u2026"
-            try {
-                val user = cloudManager.useRepository(clean)
-                _cloudBackups.value = emptyList()
-                _cloudMessage.value = "Now backing up to $user/$clean (private, app-backups/). Older backups in the previous repository were not deleted."
-                scheduleCloudIfReady()
-            } catch (e: Exception) {
-                val msg = "Could not switch repository: ${e.message}"
-                _cloudMessage.value = msg
-                try { repo.prefs.setBackupStatus("failed", msg) } catch (_: Exception) { }
-            } finally {
-                _cloudBusy.value = false
-            }
-        }
-    }
-
-    fun backupNow() {
-        if (_cloudBusy.value) return
-        viewModelScope.launch {
-            _cloudBusy.value = true
-            _cloudMessage.value = "Preparing encrypted backup\u2026"
-            try {
-                cloudManager.backupNow()
-                _cloudMessage.value = repo.prefs.current().backupMessage.ifBlank { "Backup uploaded and verified." }
-                refreshBackupsInternal(showMessage = false)
-            } catch (e: Exception) {
-                val msg = "Backup failed: ${e.message}. Your previous successful backup is untouched."
-                _cloudMessage.value = msg
-                try { repo.prefs.setBackupStatus("failed", msg) } catch (_: Exception) { }
-            } finally {
-                _cloudBusy.value = false
-            }
-        }
-    }
-
-    fun refreshBackups() {
-        if (_cloudBusy.value) return
-        viewModelScope.launch {
-            _cloudBusy.value = true
-            try {
-                refreshBackupsInternal(showMessage = true)
-            } finally {
-                _cloudBusy.value = false
-            }
-        }
-    }
-
-    fun restoreBackup(item: BackupListItem, passphraseOverride: String?) {
-        if (_cloudBusy.value) return
-        viewModelScope.launch {
-            _cloudBusy.value = true
-            _cloudMessage.value = "Restoring ${item.name}\u2026 A safety snapshot is saved first."
-            try {
-                cloudManager.restore(item, passphraseOverride)
-                val current = repo.prefs.current()
-                repo.habitsFlow.first().forEach { habit ->
-                    ReminderScheduler.schedule(app.applicationContext, habit, current.notificationsEnabled)
-                }
-                BalanceChargeScheduler.enqueuePeriodic(app.applicationContext)
-                if (current.backupEnabled && current.backupOwner.isNotBlank()) {
-                    CloudBackupScheduler.enqueuePeriodic(app.applicationContext, current.backupWifiOnly)
-                } else {
-                    CloudBackupScheduler.cancel(app.applicationContext)
-                }
-                _cloudBackups.value = emptyList()
-                WidgetUpdater.updateAllAsync(app.applicationContext)
-                _cloudMessage.value = "Restored ${item.name}. A safety snapshot was saved before replacing your data. Reconnect GitHub if this restore cleared the connection."
-            } catch (e: Exception) {
-                val msg = "Restore failed: ${e.message}. Your current data was not silently overwritten; a safety snapshot is saved on this phone when available."
-                _cloudMessage.value = msg
-                try { repo.prefs.setBackupStatus("failed", msg) } catch (_: Exception) { }
-            } finally {
-                _cloudBusy.value = false
-            }
-        }
-    }
-
     fun setTheme(mode: ThemeMode) { viewModelScope.launch { repo.prefs.setThemeMode(mode) } }
     fun setAccent(color: Int) { viewModelScope.launch { repo.prefs.setAccentColor(color) } }
     fun setDensity(density: CardDensity) { viewModelScope.launch { repo.prefs.setCardDensity(density) } }
@@ -575,6 +355,20 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
             repo.prefs.setNotificationsEnabled(enabled)
             val all = repo.habitsFlow.first()
             all.forEach { habit -> ReminderScheduler.schedule(app.applicationContext, habit, enabled) }
+        }
+    }
+
+    /** Reset App (confirmed in Settings > Data & Reset with a two-step destructive
+     * dialog): cancel every habit reminder alarm first, then erase all user data
+     * in the repository. The reminder implementation itself is untouched; only
+     * this phone's scheduled alarms for the deleted habits are cancelled. */
+    fun resetApp() {
+        viewModelScope.launch {
+            val habitIds = repo.habitsFlow.first().map { it.id }
+            repo.resetAllUserData()
+            habitIds.forEach { id -> ReminderScheduler.cancel(app.applicationContext, id) }
+            BalanceChargeScheduler.enqueuePeriodic(app.applicationContext)
+            WidgetUpdater.updateAllAsync(app.applicationContext)
         }
     }
 
@@ -605,12 +399,6 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
                         ReminderScheduler.schedule(app.applicationContext, habit, current.notificationsEnabled)
                     }
                     BalanceChargeScheduler.enqueuePeriodic(app.applicationContext)
-                    if (current.backupEnabled && current.backupOwner.isNotBlank()) {
-                        CloudBackupScheduler.enqueuePeriodic(app.applicationContext, current.backupWifiOnly)
-                    } else {
-                        CloudBackupScheduler.cancel(app.applicationContext)
-                    }
-                    _cloudBackups.value = emptyList()
                     WidgetUpdater.updateAllAsync(app.applicationContext)
                 }
                 true
@@ -683,9 +471,6 @@ fun SystemAppRoot(vm: SystemViewModel) {
     val balanceSettings by vm.balanceSettings.collectAsState()
     val categories by vm.categories.collectAsState()
     val notes by vm.notes.collectAsState()
-    val cloudBackups by vm.cloudBackups.collectAsState()
-    val cloudBusy by vm.cloudBusy.collectAsState()
-    val cloudMessage by vm.cloudMessage.collectAsState()
     val transactionBalance = remember(transactions) {
         transactions.fold(0L) { acc, tx -> BalanceLogic.saturatingAdd(acc, tx.points) }
     }
@@ -937,19 +722,7 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                 onNotificationsChange = { vm.setNotifications(it) },
                                 onExportJson = { vm.exportJson() },
                                 onImportJson = { vm.importJson(it) },
-                                cloudBackups = cloudBackups,
-                                cloudBusy = cloudBusy,
-                                cloudMessage = cloudMessage,
-                                onConnectGitHub = { token, repo -> vm.connectGitHub(token, repo) },
-                                onDisconnectGitHub = { vm.disconnectGitHub() },
-                                onSaveRecoveryPassphrase = { vm.saveRecoveryPassphrase(it) },
-                                onBackupEnabledChange = { vm.setBackupEnabled(it) },
-                                onBackupWifiOnlyChange = { vm.setBackupWifiOnly(it) },
-                                onBackupAutoRetryChange = { vm.setBackupAutoRetry(it) },
-                                onBackupRepoChange = { vm.setBackupRepo(it) },
-                                onBackupNow = { vm.backupNow() },
-                                onRefreshBackups = { vm.refreshBackups() },
-                                onRestoreBackup = { item, passphrase -> vm.restoreBackup(item, passphrase) },
+                                onResetApp = { vm.resetApp() },
                                 onDashboardLayoutChange = { vm.setDashboardLayout(it) },
                                 onDashboardOrderChange = { vm.setDashboardOrder(it) },
                                 onDashboardVisibilityChange = { todayCard, balanceCard, progressCard -> vm.setDashboardVisibility(todayCard, balanceCard, progressCard) },

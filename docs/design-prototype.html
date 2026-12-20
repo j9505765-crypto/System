@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LevelUp design-system prototype (v3.2.0 tokens)</title>
+<style>
+  body{margin:0;background:#07070c;color:#f2f2f7;font-family:system-ui,sans-serif}
+  .phone{max-width:390px;margin:0 auto;padding:16px 14px 90px;box-sizing:border-box}
+  .glow{position:fixed;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(143,127,245,.28),transparent 70%)}
+  h1{font-size:22px} h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#9a9ab0}
+  .card{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:22px;padding:16px;margin:12px 0;backdrop-filter:blur(6px)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border-radius:999px;border:0;font-size:15px;font-weight:600;cursor:pointer}
+  .primary{background:linear-gradient(135deg,#7b5cff,#a855f7);color:#fff}
+  .secondary{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.25)}
+  .danger{background:#e5484d;color:#fff}
+  .iconbtn{width:48px;height:48px;padding:0;border-radius:14px}
+  input{width:100%;box-sizing:border-box;min-height:52px;border-radius:16px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:#fff;padding:0 16px;font-size:15px}
+  .switch{width:52px;height:32px;border-radius:999px;background:#7b5cff;position:relative}
+  .switch:after{content:"";position:absolute;right:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#fff}
+  .seg{display:flex;background:rgba(255,255,255,.08);border-radius:999px;padding:4px}
+  .seg span{flex:1;text-align:center;padding:10px 0;border-radius:999px;font-size:14px}
+  .seg .on{background:#7b5cff;color:#fff;font-weight:600}
+  .gridcells{display:grid;grid-template-columns:repeat(14,1fr);gap:4px}
+  .gridcells i{aspect-ratio:1;border-radius:4px;background:rgba(255,255,255,.12)}
+  .gridcells i.done{background:#38bdf8}.gridcells i.part{background:#38bdf8;opacity:.45}
+  .nav{position:fixed;bottom:0;left:0;right:0;max-width:390px;margin:0 auto;display:flex;background:rgba(20,20,28,.92);border-top:1px solid rgba(255,255,255,.15);padding:8px 4px calc(8px + env(safe-area-inset-bottom))}
+  .nav div{flex:1;text-align:center;font-size:10px;color:#9a9ab0;white-space:nowrap}
+  .nav .on{color:#fff;font-weight:700}.nav b{display:block;font-size:18px;font-weight:400}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .meta{font-size:12px;color:#9a9ab0}
+</style></head>
+<body>
+<div class="glow" style="top:-80px;left:-80px"></div>
+<div class="glow" style="bottom:-100px;right:-100px;background:radial-gradient(circle,rgba(45,212,191,.22),transparent 70%)"></div>
+<main class="phone">
+  <h1>LevelUp</h1><p class="meta">Design-system prototype — v3.2.0 tokens. Documentation only, not part of the APK.</p>
+  <h2>Buttons</h2>
+  <div class="card row">
+    <button class="btn primary">Save habit</button>
+    <button class="btn secondary">Cancel</button>
+    <button class="btn danger">Erase everything</button>
+    <button class="btn secondary iconbtn" aria-label="Add habit">+</button>
+  </div>
+  <h2>Glass habit card + contribution grid</h2>
+  <div class="card">
+    <div class="row"><strong>Meditate</strong><span class="meta">GOOD HABIT · +50 on completion</span></div>
+    <div class="gridcells" style="margin-top:12px" id="g"></div>
+    <p class="meta">Due today · Every day · streak 12</p>
+  </div>
+  <h2>Input + switch + segmented</h2>
+  <div class="card" style="display:grid;gap:14px">
+    <input placeholder="Search habits" aria-label="Search habits">
+    <div class="row"><span style="flex:1">Habit reminders</span><span class="switch" role="switch" aria-checked="true"></span></div>
+    <div class="seg"><span class="on">Build a habit</span><span>Quit a habit</span></div>
+    <div class="seg"><span class="on">Yes / No</span><span>Count</span><span>Measure</span></div>
+  </div>
+</main>
+<nav class="nav">
+  <div class="on"><b>⌂</b>Dashboard</div><div><b>☰</b>Habits</div><div><b>▦</b>Calendar</div><div><b>↗</b>Stats</div><div><b>◉</b>Balance</div><div><b>⚙</b>Settings</div>
+</nav>
+<script>
+  const g=document.getElementById('g');
+  for(let i=0;i<28;i++){const c=document.createElement('i'); if(i>20)c.className=i%3?'done':'part'; g.appendChild(c);}
+</script>
+</body></html>

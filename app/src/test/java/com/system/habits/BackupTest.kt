@@ -44,13 +44,6 @@ class BackupTest {
             defaultSorting = DefaultSorting.NAME,
             notificationsEnabled = false,
             seeded = true,
-            backupEnabled = true,
-            backupWifiOnly = true,
-            backupAutoRetry = false,
-            backupRepo = "system-backups",
-            backupOwner = "should-not-appear-owner",
-            githubUser = "should-not-appear-user",
-            hasRecoveryPassphrase = true
         )
         return FullSnapshot(
             habits = listOf(good, bad),
@@ -84,6 +77,8 @@ class BackupTest {
         assertFalse(json.contains("backupOwner"))
         assertFalse(json.contains("githubUser"))
         assertFalse(json.contains("hasRecoveryPassphrase"))
+        assertFalse(json.contains("backupEnabled"))
+        assertFalse(json.contains("backupRepo"))
         assertTrue(json.contains("\"version\": 3") || json.contains("\"version\":3"))
 
         val restored = Backup.importJson(json)
@@ -121,12 +116,6 @@ class BackupTest {
         assertEquals(CardDensity.COMPACT, prefs.cardDensity)
         assertEquals(DefaultSorting.NAME, prefs.defaultSorting)
         assertEquals(false, prefs.notificationsEnabled)
-        assertTrue(prefs.backupWifiOnly)
-        assertFalse(prefs.backupAutoRetry)
-        assertEquals("system-backups", prefs.backupRepo)
-        assertEquals("", prefs.backupOwner)
-        assertEquals("", prefs.githubUser)
-        assertEquals(false, prefs.hasRecoveryPassphrase)
     }
 
     @Test

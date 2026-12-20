@@ -573,6 +573,30 @@ class HabitRepository(
         }
     }
 
+    /** Reset App (Settings > Data & Reset): erase every user record under the same
+     * lock as all scoring writes, then restore the fresh zero-balance settings row.
+     * Preferences end seeded=true with an empty database so seed data never reappears
+     * on the next launch. Reminder alarms are cancelled by the caller per habit id. */
+    suspend fun resetAllUserData() {
+        lock.withLock {
+            eventDao.deleteAll()
+            completionDao.deleteAll()
+            habitDao.deleteAll()
+            balanceDao.deleteAllTransactions()
+            balanceDao.deleteAllSettings()
+            categoryDao.deleteAll()
+            noteDao.deleteAll()
+            balanceDao.upsertSettings(
+                BalanceSettingsEntity(
+                    id = 1,
+                    balance = 0,
+                    processingStartEpochDay = today().toEpochDay()
+                )
+            )
+            prefs.resetAll()
+        }
+    }
+
     suspend fun snapshot(): FullSnapshot = lock.withLock {
         ensureSettingsLocked()
         FullSnapshot(

@@ -26,17 +26,6 @@ data class AppPrefs(
     val defaultSorting: DefaultSorting = DefaultSorting.MANUAL,
     val notificationsEnabled: Boolean = true,
     val seeded: Boolean = false,
-    val backupEnabled: Boolean = true,
-    val backupWifiOnly: Boolean = false,
-    val backupAutoRetry: Boolean = true,
-    val backupRepo: String = "system-backups",
-    val backupOwner: String = "",
-    val githubUser: String = "",
-    val lastBackupSuccessAt: Long = 0,
-    val nextBackupAttemptAt: Long = 0,
-    val backupStatus: String = "idle",
-    val backupMessage: String = "",
-    val hasRecoveryPassphrase: Boolean = false,
     val dashboardLayout: DashboardLayout = DashboardLayout.CLASSIC,
     val dashboardOrder: String = "today,balance,progress",
     val showTodayCard: Boolean = true,
@@ -58,17 +47,6 @@ class PrefsRepository(context: Context) {
             defaultSorting = runCatching { DefaultSorting.valueOf(p[SORTING] ?: "MANUAL") }.getOrDefault(DefaultSorting.MANUAL),
             notificationsEnabled = p[NOTIFICATIONS] ?: true,
             seeded = p[SEEDED] ?: false,
-            backupEnabled = p[BACKUP_ENABLED] ?: true,
-            backupWifiOnly = p[BACKUP_WIFI_ONLY] ?: false,
-            backupAutoRetry = p[BACKUP_AUTO_RETRY] ?: true,
-            backupRepo = p[BACKUP_REPO]?.takeIf { it.isNotBlank() } ?: "system-backups",
-            backupOwner = p[BACKUP_OWNER] ?: "",
-            githubUser = p[GITHUB_USER] ?: "",
-            lastBackupSuccessAt = p[LAST_BACKUP_SUCCESS] ?: 0L,
-            nextBackupAttemptAt = p[NEXT_BACKUP_ATTEMPT] ?: 0L,
-            backupStatus = p[BACKUP_STATUS] ?: "idle",
-            backupMessage = p[BACKUP_MESSAGE] ?: "",
-            hasRecoveryPassphrase = p[HAS_RECOVERY] ?: false,
             dashboardLayout = runCatching { DashboardLayout.valueOf(p[DASH_LAYOUT] ?: "CLASSIC") }.getOrDefault(DashboardLayout.CLASSIC),
             dashboardOrder = p[DASH_ORDER] ?: "today,balance,progress",
             showTodayCard = p[SHOW_TODAY] ?: true,
@@ -86,44 +64,6 @@ class PrefsRepository(context: Context) {
     suspend fun setDefaultSorting(sorting: DefaultSorting) { store.edit { it[SORTING] = sorting.name } }
     suspend fun setNotificationsEnabled(enabled: Boolean) { store.edit { it[NOTIFICATIONS] = enabled } }
     suspend fun markSeeded() { store.edit { it[SEEDED] = true } }
-    suspend fun setBackupEnabled(enabled: Boolean) { store.edit { it[BACKUP_ENABLED] = enabled } }
-    suspend fun setBackupWifiOnly(wifiOnly: Boolean) { store.edit { it[BACKUP_WIFI_ONLY] = wifiOnly } }
-    suspend fun setBackupAutoRetry(retry: Boolean) { store.edit { it[BACKUP_AUTO_RETRY] = retry } }
-    suspend fun setBackupRepo(repo: String) { store.edit { it[BACKUP_REPO] = repo.trim() } }
-    suspend fun setBackupConnection(owner: String, user: String, repo: String) {
-        store.edit {
-            it[BACKUP_OWNER] = owner
-            it[GITHUB_USER] = user
-            it[BACKUP_REPO] = repo.trim()
-            it[BACKUP_STATUS] = "idle"
-            it[BACKUP_MESSAGE] = "Connected as $user"
-        }
-    }
-    suspend fun clearBackupConnection() {
-        store.edit {
-            it[BACKUP_OWNER] = ""
-            it[GITHUB_USER] = ""
-            it[BACKUP_STATUS] = "idle"
-            it[BACKUP_MESSAGE] = "GitHub disconnected on this phone. Local data is untouched."
-        }
-    }
-    suspend fun setBackupStatus(status: String, message: String = "") {
-        store.edit {
-            it[BACKUP_STATUS] = status
-            it[BACKUP_MESSAGE] = message
-        }
-    }
-    suspend fun recordBackupSuccess(atMillis: Long, nextAttemptMillis: Long) {
-        store.edit {
-            it[LAST_BACKUP_SUCCESS] = atMillis
-            it[NEXT_BACKUP_ATTEMPT] = nextAttemptMillis
-            it[BACKUP_STATUS] = "idle"
-            it[BACKUP_MESSAGE] = "Last backup uploaded and verified."
-        }
-    }
-    suspend fun setNextBackupAttempt(atMillis: Long) { store.edit { it[NEXT_BACKUP_ATTEMPT] = atMillis } }
-    suspend fun setHasRecoveryPassphrase(has: Boolean) { store.edit { it[HAS_RECOVERY] = has } }
-
     suspend fun setDashboardLayout(layout: DashboardLayout) { store.edit { it[DASH_LAYOUT] = layout.name } }
     suspend fun setDashboardOrder(order: String) { store.edit { it[DASH_ORDER] = order } }
     suspend fun setDashboardVisibility(today: Boolean, balance: Boolean, progress: Boolean) {
@@ -139,20 +79,36 @@ class PrefsRepository(context: Context) {
             p[SORTING] = imported.defaultSorting.name
             p[NOTIFICATIONS] = imported.notificationsEnabled
             p[SEEDED] = true
-            p[BACKUP_ENABLED] = imported.backupEnabled
-            p[BACKUP_WIFI_ONLY] = imported.backupWifiOnly
-            p[BACKUP_AUTO_RETRY] = imported.backupAutoRetry
-            p[BACKUP_REPO] = imported.backupRepo
-            // Connection identity/secrets are never imported: this device must re-connect.
-            p[BACKUP_OWNER] = ""
-            p[GITHUB_USER] = ""
-            p[HAS_RECOVERY] = false
+            // Legacy cloud-sync keys from older installs/files are dropped, never imported.
+            p.remove(BACKUP_ENABLED); p.remove(BACKUP_WIFI_ONLY); p.remove(BACKUP_AUTO_RETRY)
+            p.remove(BACKUP_REPO); p.remove(BACKUP_OWNER); p.remove(GITHUB_USER)
+            p.remove(LAST_BACKUP_SUCCESS); p.remove(NEXT_BACKUP_ATTEMPT)
+            p.remove(BACKUP_STATUS); p.remove(BACKUP_MESSAGE); p.remove(HAS_RECOVERY)
             p[DASH_LAYOUT] = imported.dashboardLayout.name
             p[DASH_ORDER] = imported.dashboardOrder
             p[SHOW_TODAY] = imported.showTodayCard
             p[SHOW_BALANCE_CARD] = imported.showBalanceCard
             p[SHOW_PROGRESS_CARD] = imported.showProgressCard
             p[GRACE_DAYS] = imported.graceDays.coerceIn(0, 30)
+        }
+    }
+
+    /** One-time v3.2.0 cleanup: drop every legacy cloud-sync preference key. Local habits/history are untouched. */
+    suspend fun clearLegacyCloudData() {
+        store.edit { p ->
+            p.remove(BACKUP_ENABLED); p.remove(BACKUP_WIFI_ONLY); p.remove(BACKUP_AUTO_RETRY)
+            p.remove(BACKUP_REPO); p.remove(BACKUP_OWNER); p.remove(GITHUB_USER)
+            p.remove(LAST_BACKUP_SUCCESS); p.remove(NEXT_BACKUP_ATTEMPT)
+            p.remove(BACKUP_STATUS); p.remove(BACKUP_MESSAGE); p.remove(HAS_RECOVERY)
+        }
+    }
+
+    /** Reset App: clear every preference and end in the fresh state.
+     * seeded=true is deliberate: with an empty database the sample habits must never reappear. */
+    suspend fun resetAll() {
+        store.edit { p ->
+            p.clear()
+            p[SEEDED] = true
         }
     }
 

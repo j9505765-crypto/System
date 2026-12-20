@@ -1,14 +1,37 @@
-# LevelUp — Personal Habit Tracker (Android v3.1.0)
+# LevelUp — Personal Habit Tracker (Android v3.2.0)
 
-LevelUp is a premium, offline-first Android habit tracker built with
-Kotlin and Jetpack Compose. v3.1.0 upgrades the v3.0.0 release in the
+LevelUp is a premium, completely local Android habit tracker built with
+Kotlin and Jetpack Compose. v3.2.0 upgrades the v3.1.0 release in the
 same codebase: **same package `com.system.habits`**, same local data,
 same install. Upgrading keeps all habits, history, Balance,
-transactions, settings and reminders — no data migration changes.
+transactions, settings and reminders — no database schema change.
 
-Package: `com.system.habits` · Version `3.1.0` (`versionCode 5`) · minSdk 26 · targetSdk 34
+Package: `com.system.habits` · Version `3.2.0` (`versionCode 6`) · minSdk 26 · targetSdk 34
 
-## What's new in v3.1.0
+## What's new in v3.2.0
+
+- **Completely local.** All GitHub backup/sync functionality, settings,
+  client code and background backup jobs are removed — there is no cloud
+  backup, no synchronisation and no replacement cloud service. The app
+  declares **no `INTERNET` permission**; habit tracking needs no network.
+  On upgrade, only the old cloud-sync keys, stored secrets and the legacy
+  backup job are cleaned up — existing local habits, history and Balance
+  are untouched. Local JSON/CSV export and import still work offline.
+- **Reset App** (Settings → Data & Reset, near the bottom): tapping it
+  shows a warning first; only the second, clearly labelled destructive
+  confirmation ("Erase everything") permanently deletes all habits,
+  history, Balance points, transactions, categories, notes and
+  preferences on the device and cancels their reminder alarms. The app
+  then opens on a fresh empty dashboard, and nothing reappears after
+  reopening. The reminder system implementation itself is unchanged.
+- **Deeper UIverse design shortlist** (`docs/DESIGN_SHORTLIST.md`, 22+
+  component areas with candidates compared) plus an inspectable
+  token prototype (`docs/design-prototype.html`, documentation only).
+  The unified HabitKit + glass + UIverse design system from v3.1.0 stays;
+  a wider visual sweep follows approval of the prototype — no major
+  structural changes were made unilaterally in this release.
+
+## What's new in v3.1.0 (carried over)
 
 - **Real-device UI fixes** (from the v3.0.0 phone screenshot): the habit
   completion grid is now a fixed 14×2 small-square matrix, front-padded
@@ -129,20 +152,23 @@ Chosen patterns, and why:
   and never recalculate history.
 - **Reminders are completely unchanged** from V2 — same settings, same
   scheduling, same notifications (nothing was redesigned or replaced).
-- Encrypted automatic GitHub backup (~every 5 hours via WorkManager,
-  approximate timing as Android requires) to your own **private**
-  repository, with manual Backup Now / Restore, safety snapshot before
-  restore, multiple historical versions, and no token ever hardcoded in
-  the APK. Local Room database remains the primary storage.
+- **Completely local storage** (since v3.2.0): the Room database on the
+  device is the only store. No cloud backup, no synchronisation, no
+  account and no internet permission. Older backup files (v1–v3, including
+  "System"-era files) still import; any old cloud-sync keys inside them
+  are ignored.
 - Local JSON export/import (now Backup format v3; v1/v2 files still import,
   with old "System" files accepted for compatibility).
 
 ## Data & migration
 
 Room database v3 migrates safely from v1/v2 (adds tracking types,
-categories, notes, schedule extensions). Existing reminder fields are
-carried forward untouched. The package ID is unchanged, so this installs
-as an update over System v2.0.0 with data intact.
+categories, notes, schedule extensions). v3.2.0 makes **no database
+schema change** (still Room v3): upgrading only removes the old
+cloud-sync preference keys, stored GitHub secrets, cached safety-backup
+file and legacy backup job. Existing reminder fields are carried forward
+untouched. The package ID is unchanged, so this installs as an update
+with all local data intact.
 
 ## Build
 
@@ -158,10 +184,13 @@ distribution so it is installable; no production keystore is committed.
 - No emulator/device verification was available in the build environment
   (no `/dev/kvm`, no attached device), so on-device scroll/animation feel,
   widget rendering and battery behaviour are **not** claimed as verified.
-- Live GitHub cloud backup still requires your own in-app connection
-  (fine-grained token for a private repository, default `system-backups`);
-  nothing is uploaded during development or by this release.
-- Habit reordering is Move up/down, not true drag-and-drop.
+- Reset App on-device behaviour (tap-through, erase, reopen persistence)
+  is implemented and code-reviewed here but still needs confirmation on
+  the user's phone — no device/emulator verification was available in the
+  build environment.
+- Habit reordering is genuine long-press drag-and-drop under Manual
+  sorting with an unfiltered list (persisted), with Move up/down kept as
+  an accessible alternative.
 - The icon picker is a curated AndroidX-core + emoji set, not a full
   proprietary icon library.
 - Monthly schedules use day 1–28 to avoid month-length edge cases.
