@@ -11,9 +11,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CompletionEntity::class,
         HabitEventEntity::class,
         BalanceTransactionEntity::class,
-        BalanceSettingsEntity::class
+        BalanceSettingsEntity::class,
+        CategoryEntity::class,
+        DayNoteEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -21,8 +23,31 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun completionDao(): CompletionDao
     abstract fun habitEventDao(): HabitEventDao
     abstract fun balanceDao(): BalanceDao
+    abstract fun categoryDao(): CategoryDao
+    abstract fun dayNoteDao(): DayNoteDao
 
     companion object {
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // V3 habit fields; existing reminder fields untouched.
+                db.execSQL("ALTER TABLE habits ADD COLUMN trackType TEXT NOT NULL DEFAULT 'YES_NO'")
+                db.execSQL("ALTER TABLE habits ADD COLUMN targetValue REAL NOT NULL DEFAULT 1.0")
+                db.execSQL("ALTER TABLE habits ADD COLUMN unit TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE habits ADD COLUMN countRule TEXT NOT NULL DEFAULT 'TARGET_ONLY'")
+                db.execSQL("ALTER TABLE habits ADD COLUMN categoryId INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE habits ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE habits ADD COLUMN paused INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE habits ADD COLUMN startEpochDay INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE habits ADD COLUMN endEpochDay INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE habits ADD COLUMN monthlyDay INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("UPDATE habits SET trackType='QUIT' WHERE habitType='BAD'")
+                db.execSQL("ALTER TABLE completions ADD COLUMN value REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE completions ADD COLUMN status TEXT NOT NULL DEFAULT 'DONE'")
+                db.execSQL("CREATE TABLE IF NOT EXISTS categories (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, color INTEGER NOT NULL, sortOrder INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS day_notes (epochDay INTEGER PRIMARY KEY NOT NULL, note TEXT NOT NULL, updatedAt INTEGER NOT NULL)")
+            }
+        }
+
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE habits ADD COLUMN habitType TEXT NOT NULL DEFAULT 'GOOD'")

@@ -29,6 +29,15 @@ interface HabitDao {
 
     @Query("DELETE FROM habits")
     suspend fun deleteAll()
+
+    @Query("UPDATE habits SET archived = :archived WHERE id = :id")
+    suspend fun setArchived(id: Long, archived: Boolean)
+
+    @Query("UPDATE habits SET paused = :paused WHERE id = :id")
+    suspend fun setPaused(id: Long, paused: Boolean)
+
+    @Query("UPDATE habits SET categoryId = :categoryId WHERE id = :id")
+    suspend fun setCategory(id: Long, categoryId: Long)
 }
 
 @Dao
@@ -56,6 +65,9 @@ interface CompletionDao {
 
     @Query("DELETE FROM completions")
     suspend fun deleteAll()
+
+    @Update
+    suspend fun update(completion: CompletionEntity)
 }
 
 @Dao
@@ -125,4 +137,43 @@ interface BalanceDao {
 
     @Query("DELETE FROM balance_settings")
     suspend fun deleteAllSettings()
+}
+
+@Dao
+interface CategoryDao {
+    @Query("SELECT * FROM categories ORDER BY sortOrder ASC, name ASC")
+    fun observeAll(): Flow<List<CategoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(category: CategoryEntity): Long
+
+    @Query("DELETE FROM categories WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("UPDATE habits SET categoryId = 0 WHERE categoryId = :id")
+    suspend fun clearHabits(id: Long)
+
+    @Query("SELECT COUNT(*) FROM categories")
+    suspend fun count(): Int
+
+    @Query("DELETE FROM categories")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface DayNoteDao {
+    @Query("SELECT * FROM day_notes ORDER BY epochDay DESC")
+    fun observeAll(): Flow<List<DayNoteEntity>>
+
+    @Query("SELECT * FROM day_notes WHERE epochDay = :epochDay")
+    suspend fun onDay(epochDay: Long): DayNoteEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(note: DayNoteEntity)
+
+    @Query("DELETE FROM day_notes WHERE epochDay = :epochDay")
+    suspend fun deleteOnDay(epochDay: Long)
+
+    @Query("DELETE FROM day_notes")
+    suspend fun deleteAll()
 }

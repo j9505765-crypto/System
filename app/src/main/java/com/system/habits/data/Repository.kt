@@ -2,6 +2,7 @@ package com.system.habits.data
 
 import com.system.habits.ui.BalanceLogic
 import com.system.habits.ui.HABIT_COLORS
+import com.system.habits.ui.formatValue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -19,6 +20,8 @@ class HabitRepository(
     private val completionDao = database.completionDao()
     private val eventDao = database.habitEventDao()
     private val balanceDao = database.balanceDao()
+    private val categoryDao = database.categoryDao()
+    private val noteDao = database.dayNoteDao()
     private val lock = Mutex()
 
     val habitsFlow: Flow<List<HabitEntity>> = habitDao.observeAll()
@@ -27,6 +30,8 @@ class HabitRepository(
     val transactionsFlow: Flow<List<BalanceTransactionEntity>> = balanceDao.observeTransactions()
     val balanceSettingsFlow: Flow<BalanceSettingsEntity?> = balanceDao.observeSettings()
     val prefsFlow: Flow<AppPrefs> = prefs.prefs
+    val categoriesFlow: Flow<List<CategoryEntity>> = categoryDao.observeAll()
+    val notesFlow: Flow<List<DayNoteEntity>> = noteDao.observeAll()
 
     private fun today(): LocalDate = LocalDate.now()
 
@@ -249,9 +254,14 @@ class HabitRepository(
     }
 
     private suspend fun processGoodMissedLocked(todayDate: LocalDate, nowMillis: Long) {
-        val habits = habitDao.observeAll().first().filter { it.isGood() }
+        val grace = prefs.current().graceDays
+        val habits = habitDao.observeAll().first().filter { it.isGood() && !it.archived && !it.paused }
         for (habit in habits) {
-            val completedDates = completionDao.listForHabit(habit.id).map { LocalDate.ofEpochDay(it.epochDay) }.toSet()
+            val rows = completionDao.listForHabit(habit.id)
+            val skippedDays = rows.filter { it.isSkipped() }.map { it.epochDay }.toSet()
+            val completedDates = rows.filter { c ->
+                !c.isSkipped() && (!habit.isQuantified() || c.value >= habit.targetValue)
+            }.map { LocalDate.ofEpochDay(it.epochDay) }.toSet()
             if (habit.schedule() == ScheduleType.WEEKLY) {
                 for (weekStart in BalanceLogic.missedWeeksForWeeklyGood(habit, completedDates, todayDate)) {
                     if (habit.missedPenalty == 0L) continue
@@ -269,7 +279,7 @@ class HabitRepository(
                     )
                 }
             } else {
-                for (day in BalanceLogic.missedDaysForGood(habit, completedDates, todayDate)) {
+                for (day in BalanceLogic.missedDaysForGood(habit, completedDates, todayDate, grace, skippedDays)) {
                     if (habit.missedPenalty == 0L) continue
                     applyTransactionLocked(
                         BalanceTransactionEntity(
@@ -300,6 +310,14 @@ class HabitRepository(
             val now = System.currentTimeMillis()
             ensureSettingsLocked()
             val habit = habitDao.byId(habitId) ?: return@withLock
+            if (habit.isQuantified()) {
+                val existing = completionDao.onDay(habitId, date.toEpochDay())
+                val target = if (completed) habit.targetValue else 0.0
+                setValueLocked(habit, date, target, existing, now)
+                processGoodMissedLocked(today(), now)
+                processAutoChargesLocked(now)
+                return@withLock
+            }
             val scheduled = com.system.habits.ui.isScheduledOn(habit, date)
             if (completed) {
                 completionDao.insert(CompletionEntity(habitId = habitId, epochDay = date.toEpochDay(), completedAt = now))
@@ -364,6 +382,95 @@ class HabitRepository(
             processGoodMissedLocked(today(), now)
             processAutoChargesLocked(now)
         }
+    }
+
+
+    private suspend fun setValueLocked(habit: HabitEntity, date: LocalDate, newValue: Double, existing: CompletionEntity?, now: Long) {
+        val value = newValue.coerceAtLeast(0.0)
+        val oldValue = existing?.value ?: 0.0
+        val row = CompletionEntity(habitId = habit.id, epochDay = date.toEpochDay(), completedAt = now, value = value, status = "DONE")
+        if (existing == null) completionDao.insert(row) else completionDao.update(existing.copy(value = value, status = "DONE", completedAt = now))
+        if (!habit.isGood()) return
+        val delta = BalanceLogic.valuePoints(habit, value) - BalanceLogic.valuePoints(habit, oldValue)
+        if (delta != 0L) {
+            val ref = when (habit.countRuleEnum()) {
+                com.system.habits.data.CountMeasureRule.PROPORTIONAL ->
+                    BalanceLogic.proportionalRef(habit.id, date.toEpochDay(), oldValue, value, now)
+                else -> BalanceLogic.countTargetRef(habit.id, date.toEpochDay())
+            }
+            applyTransactionLocked(
+                BalanceTransactionEntity(
+                    referenceKey = ref,
+                    type = if (delta > 0) TransactionType.GOOD_COMPLETION_REWARD.name else TransactionType.MANUAL_CORRECTION.name,
+                    habitId = habit.id, habitName = habit.name, points = delta,
+                    epochDay = date.toEpochDay(), occurredAt = now,
+                    description = "${habit.name} ${formatValue(value)}${if (habit.unit.isNotBlank()) " " + habit.unit else ""}"
+                ), now
+            )
+        }
+        // Late completion reversal when reaching target after a missed penalty.
+        if (value >= habit.targetValue && habit.targetValue > 0) {
+            val missedRef = BalanceLogic.goodMissedRef(habit.id, date.toEpochDay())
+            val missedTx = balanceDao.byReferenceKey(missedRef)
+            if (missedTx != null && missedTx.points < 0) {
+                applyTransactionLocked(
+                    BalanceTransactionEntity(
+                        referenceKey = BalanceLogic.lateCompletionReversalRef(habit.id, date.toEpochDay()),
+                        type = TransactionType.MANUAL_CORRECTION.name,
+                        habitId = habit.id, habitName = habit.name, points = -missedTx.points,
+                        epochDay = date.toEpochDay(), occurredAt = now,
+                        description = "${habit.name} reached target late \u2014 missed penalty reversed"
+                    ), now
+                )
+            }
+        }
+    }
+
+    suspend fun setValue(habitId: Long, date: LocalDate, value: Double) {
+        lock.withLock {
+            val now = System.currentTimeMillis()
+            ensureSettingsLocked()
+            val habit = habitDao.byId(habitId) ?: return@withLock
+            val existing = completionDao.onDay(habitId, date.toEpochDay())
+            setValueLocked(habit, date, value, existing, now)
+            processGoodMissedLocked(today(), now)
+            processAutoChargesLocked(now)
+        }
+    }
+
+    suspend fun setSkipped(habitId: Long, date: LocalDate, skipped: Boolean) {
+        lock.withLock {
+            val now = System.currentTimeMillis()
+            ensureSettingsLocked()
+            val existing = completionDao.onDay(habitId, date.toEpochDay())
+            if (skipped) {
+                val row = CompletionEntity(habitId = habitId, epochDay = date.toEpochDay(), completedAt = now, value = 0.0, status = "SKIPPED")
+                if (existing == null) completionDao.insert(row) else completionDao.update(existing.copy(status = "SKIPPED", value = 0.0))
+            } else if (existing != null && existing.isSkipped()) {
+                completionDao.deleteOnDay(habitId, date.toEpochDay())
+            }
+            processGoodMissedLocked(today(), now)
+            processAutoChargesLocked(now)
+        }
+    }
+
+    suspend fun setArchived(id: Long, archived: Boolean) { lock.withLock { habitDao.setArchived(id, archived) } }
+    suspend fun setPaused(id: Long, paused: Boolean) { lock.withLock { habitDao.setPaused(id, paused) } }
+
+    suspend fun addCategory(name: String, color: Int = 0xFF2196F3.toInt()): Long = lock.withLock {
+        categoryDao.upsert(CategoryEntity(name = name.trim(), color = color, sortOrder = 0))
+    }
+    suspend fun renameCategory(id: Long, name: String) = lock.withLock {
+        val all = categoryDao.observeAll().first()
+        all.find { it.id == id }?.let { categoryDao.upsert(it.copy(name = name.trim())) }
+    }
+    suspend fun deleteCategory(id: Long) = lock.withLock {
+        categoryDao.clearHabits(id)
+        categoryDao.deleteById(id)
+    }
+    suspend fun saveNote(epochDay: Long, note: String) = lock.withLock {
+        if (note.isBlank()) noteDao.deleteOnDay(epochDay)
+        else noteDao.upsert(DayNoteEntity(epochDay = epochDay, note = note.trim(), updatedAt = System.currentTimeMillis()))
     }
 
     suspend fun recordOccurrence(habitId: Long, date: LocalDate = today(), nowMillis: Long = System.currentTimeMillis()) {
@@ -474,7 +581,9 @@ class HabitRepository(
             events = eventDao.observeAll().first(),
             transactions = balanceDao.observeTransactions().first(),
             balanceSettings = balanceDao.getSettings(),
-            prefs = prefs.current()
+            prefs = prefs.current(),
+            categories = categoryDao.observeAll().first(),
+            notes = noteDao.observeAll().first()
         )
     }
 
@@ -487,16 +596,25 @@ class HabitRepository(
         lock.withLock {
             val now = System.currentTimeMillis()
             habitDao.deleteAll()
+            noteDao.deleteAll()
+            categoryDao.deleteAll()
             balanceDao.deleteAllTransactions()
             balanceDao.deleteAllSettings()
             val idMap = mutableMapOf<Long, Long>()
+            val catMap = mutableMapOf<Long, Long>()
+            snapshot.categories.forEachIndexed { cIndex, category ->
+                val oldCatId = category.id
+                val newCatId = categoryDao.upsert(category.copy(id = 0, sortOrder = cIndex))
+                if (oldCatId != 0L) catMap[oldCatId] = newCatId
+            }
             snapshot.habits.forEachIndexed { index, habit ->
                 val oldId = habit.id
                 val newId = habitDao.upsert(
                     habit.copy(
                         id = 0,
                         sortOrder = index,
-                        scoringStartEpochDay = if (habit.scoringStartEpochDay > 0) habit.scoringStartEpochDay else today().toEpochDay()
+                        scoringStartEpochDay = if (habit.scoringStartEpochDay > 0) habit.scoringStartEpochDay else today().toEpochDay(),
+                        categoryId = catMap[habit.categoryId] ?: 0L
                     )
                 )
                 if (oldId != 0L) idMap[oldId] = newId
@@ -505,7 +623,7 @@ class HabitRepository(
             snapshot.completions.forEach { completion ->
                 val newHabitId = idMap[completion.habitId] ?: return@forEach
                 completionDao.insert(
-                    CompletionEntity(habitId = newHabitId, epochDay = completion.epochDay, completedAt = completion.completedAt)
+                    CompletionEntity(habitId = newHabitId, epochDay = completion.epochDay, completedAt = completion.completedAt, value = completion.value, status = completion.status)
                 )
             }
             snapshot.events.forEach { event ->
@@ -521,6 +639,7 @@ class HabitRepository(
                     )
                 )
             }
+            snapshot.notes.forEach { note -> noteDao.upsert(note) }
             snapshot.transactions.forEach { tx ->
                 balanceDao.insertTransaction(
                     tx.copy(

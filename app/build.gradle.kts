@@ -13,8 +13,8 @@ android {
         applicationId = "com.system.habits"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 3
+        versionName = "3.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
@@ -22,7 +22,7 @@ android {
     buildTypes {
         release {
             // Personal-distribution build: signed with the local debug key so the
-            // published v2.0.0 APK is installable. No production keystore is committed.
+            // published v3.0.0 APK is installable. No production keystore is committed.
             signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(
@@ -48,6 +48,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.foundation:foundation")
 
     implementation("androidx.core:core-ktx:1.13.1")

@@ -71,13 +71,14 @@ object BalanceLogic {
      * Missed scheduled days (< today) on/after scoring start, not completed.
      * Only for non-weekly good habits; weekly habits use [missedWeeksForWeeklyGood].
      */
-    fun missedDaysForGood(habit: HabitEntity, completed: Set<LocalDate>, today: LocalDate): List<LocalDate> {
+    fun missedDaysForGood(habit: HabitEntity, completed: Set<LocalDate>, today: LocalDate, graceDays: Int = 0, skipped: Set<Long> = emptySet()): List<LocalDate> {
         if (!habit.isGood()) return emptyList()
         if (habit.schedule() == com.system.habits.data.ScheduleType.WEEKLY) return emptyList()
-        val start = maxOf(scoringStartDate(habit), createdDate(habit))
-        val end = today.minusDays(1)
+        if (habit.paused || habit.archived) return emptyList()
+        val start = maxOf(scoringStartDate(habit), effectiveStart(habit))
+        val end = today.minusDays(graceDays.coerceAtLeast(0) + 1L)
         if (end.isBefore(start)) return emptyList()
-        return scheduledDays(habit, start, end).filter { !completed.contains(it) }
+        return scheduledDays(habit, start, end, skipped).filter { !completed.contains(it) }
     }
 
     /**
@@ -195,6 +196,25 @@ object BalanceLogic {
     ): Long = transactions
         .filter { YearMonth.from(LocalDate.ofEpochDay(it.epochDay)) == month }
         .fold(0L) { acc, tx -> saturatingAdd(acc, tx.points) }
+
+    fun countTargetRef(habitId: Long, epochDay: Long) = "count-target:$habitId:$epochDay"
+    fun proportionalRef(habitId: Long, epochDay: Long, oldValue: Double, newValue: Double, stamp: Long) =
+        "proportional:$habitId:$epochDay:$oldValue:$newValue:$stamp"
+
+    /** Points for a value: TARGET_ONLY pays full reward at target; PROPORTIONAL pays linearly (capped at target). */
+    fun valuePoints(habit: HabitEntity, value: Double): Long {
+        val target = habit.targetValue.takeIf { it > 0 } ?: return 0L
+        val reward = habit.rewardPoints.coerceAtLeast(0)
+        return when (habit.countRuleEnum()) {
+            com.system.habits.data.CountMeasureRule.TARGET_ONLY,
+            com.system.habits.data.CountMeasureRule.TARGET_PLUS_PENALTY ->
+                if (value >= target) reward else 0L
+            com.system.habits.data.CountMeasureRule.PROPORTIONAL -> {
+                val frac = (value / target).coerceIn(0.0, 1.0)
+                kotlin.math.round(reward * frac).toLong()
+            }
+        }
+    }
 
     fun scoringSummary(habit: HabitEntity): String = if (habit.isGood()) {
         "+${formatPoints(habit.rewardPoints.coerceAtLeast(0))} on completion · −${formatPoints(habit.missedPenalty.coerceAtLeast(0))} when missed"

@@ -87,7 +87,16 @@ fun SettingsScreen(
     onBackupRepoChange: (String) -> Unit = {},
     onBackupNow: () -> Unit = {},
     onRefreshBackups: () -> Unit = {},
-    onRestoreBackup: (BackupListItem, String?) -> Unit = { _, _ -> }
+    onRestoreBackup: (BackupListItem, String?) -> Unit = { _, _ -> },
+    onDashboardLayoutChange: (com.system.habits.data.DashboardLayout) -> Unit = {},
+    onDashboardOrderChange: (String) -> Unit = {},
+    onDashboardVisibilityChange: (Boolean, Boolean, Boolean) -> Unit = { _, _, _ -> },
+    onGraceChange: (Int) -> Unit = {},
+    onShareProgressText: () -> Unit = {},
+    onShareProgressImage: () -> Unit = {},
+    onShareHistoryCsv: () -> Unit = {},
+    onShareTransactionsCsv: () -> Unit = {},
+    onShareStatsJson: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var statusMessage by remember { mutableStateOf<String?>(null) }
@@ -115,7 +124,7 @@ fun SettingsScreen(
             try {
                 val text = context.contentResolver.openInputStream(uri)?.use { input -> input.readBytes().toString(Charsets.UTF_8) } ?: ""
                 val ok = onImportJson(text)
-                statusMessage = if (ok) "Backup imported. Habits and history were replaced." else "That file is not a valid System backup."
+                statusMessage = if (ok) "Backup imported. Habits and history were replaced." else "That file is not a valid LevelUp backup."
             } catch (e: Exception) {
                 statusMessage = "Import failed: ${e.message}"
             }
@@ -151,6 +160,7 @@ fun SettingsScreen(
             RadioSettingRow(prefs.themeMode == ThemeMode.SYSTEM, "System", "Follow Android appearance") { onThemeChange(ThemeMode.SYSTEM) }
             RadioSettingRow(prefs.themeMode == ThemeMode.LIGHT, "Light", "Bright surfaces") { onThemeChange(ThemeMode.LIGHT) }
             RadioSettingRow(prefs.themeMode == ThemeMode.DARK, "Dark", "Deep charcoal (default look)") { onThemeChange(ThemeMode.DARK) }
+            RadioSettingRow(prefs.themeMode == ThemeMode.BLACK, "Pure black", "True black background for OLED screens") { onThemeChange(ThemeMode.BLACK) }
             Spacer(modifier = Modifier.height(6.dp))
             SectionHeader("Accent colour")
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -174,6 +184,48 @@ fun SettingsScreen(
             SectionHeader("Habit cards")
             RadioSettingRow(prefs.cardDensity == CardDensity.COMFORTABLE, "Comfortable", "Roomier cards with more breathing space") { onDensityChange(CardDensity.COMFORTABLE) }
             RadioSettingRow(prefs.cardDensity == CardDensity.COMPACT, "Compact", "Denser cards, more habits per screen") { onDensityChange(CardDensity.COMPACT) }
+        }
+
+        SettingsCard(title = "Dashboard") {
+            SectionHeader("Layout")
+            RadioSettingRow(prefs.dashboardLayout == com.system.habits.data.DashboardLayout.CLASSIC, "Classic", "Today, Balance and Progress cards with details") { onDashboardLayoutChange(com.system.habits.data.DashboardLayout.CLASSIC) }
+            RadioSettingRow(prefs.dashboardLayout == com.system.habits.data.DashboardLayout.COMPACT, "Compact", "Shorter cards, less scrolling") { onDashboardLayoutChange(com.system.habits.data.DashboardLayout.COMPACT) }
+            RadioSettingRow(prefs.dashboardLayout == com.system.habits.data.DashboardLayout.SPLIT, "Split", "Short split sections that fit the screen") { onDashboardLayoutChange(com.system.habits.data.DashboardLayout.SPLIT) }
+            Spacer(modifier = Modifier.height(6.dp))
+            SectionHeader("Show on dashboard")
+            DashboardToggle("Today overview", prefs.showTodayCard) { onDashboardVisibilityChange(it, prefs.showBalanceCard, prefs.showProgressCard) }
+            DashboardToggle("Balance overview", prefs.showBalanceCard) { onDashboardVisibilityChange(prefs.showTodayCard, it, prefs.showProgressCard) }
+            DashboardToggle("Progress overview", prefs.showProgressCard) { onDashboardVisibilityChange(prefs.showTodayCard, prefs.showBalanceCard, it) }
+            Spacer(modifier = Modifier.height(6.dp))
+            SectionHeader("Section order")
+            val orderParts = prefs.dashboardOrder.split(",").map { it.trim() }
+            DashboardOrderRow("Today", orderParts.indexOf("today"), orderParts.size) { target ->
+                onDashboardOrderChange(moveSection(orderParts, "today", target))
+            }
+            DashboardOrderRow("Balance", orderParts.indexOf("balance"), orderParts.size) { target ->
+                onDashboardOrderChange(moveSection(orderParts, "balance", target))
+            }
+            DashboardOrderRow("Progress", orderParts.indexOf("progress"), orderParts.size) { target ->
+                onDashboardOrderChange(moveSection(orderParts, "progress", target))
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            SectionHeader("Missed-penalty grace period")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Grace days", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = { onGraceChange((prefs.graceDays - 1).coerceAtLeast(0)) }, enabled = prefs.graceDays > 0) { Text("−") }
+                Text(prefs.graceDays.toString(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 14.dp))
+                OutlinedButton(onClick = { onGraceChange((prefs.graceDays + 1).coerceAtMost(30)) }, enabled = prefs.graceDays < 30) { Text("+") }
+            }
+            Text("A missed day is only penalised after this many grace days. 0 = penalise from the next day, as before.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        SettingsCard(title = "Sharing & export") {
+            Text("Share a progress summary, a progress image, or export history and transactions as CSV/JSON. Backup export (below) stays the full restore file.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = onShareProgressText, modifier = Modifier.fillMaxWidth()) { Text("Share weekly progress (text)") }
+            OutlinedButton(onClick = onShareProgressImage, modifier = Modifier.fillMaxWidth()) { Text("Share progress image") }
+            OutlinedButton(onClick = onShareHistoryCsv, modifier = Modifier.fillMaxWidth()) { Text("Export habit history (CSV)") }
+            OutlinedButton(onClick = onShareTransactionsCsv, modifier = Modifier.fillMaxWidth()) { Text("Export transactions (CSV)") }
+            OutlinedButton(onClick = onShareStatsJson, modifier = Modifier.fillMaxWidth()) { Text("Export statistics (JSON)") }
         }
 
         SettingsCard(title = "Behaviour") {
@@ -218,7 +270,7 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                "Frequency: Every 5 hours (Android scheduling is approximate and may run a little early or late). Backups are encrypted containers in app-backups/ inside your private repository; older backups are kept, and nothing is uploaded to the public System source repo.",
+                "Frequency: Every 5 hours (Android scheduling is approximate and may run a little early or late). Backups are encrypted containers in app-backups/ inside your private repository; older backups are kept, and nothing is uploaded to the public source repo.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -417,7 +469,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsCard(title = "About System") {
+        SettingsCard(title = "About LevelUp") {
             AboutRow("Version", BuildConfig.VERSION_NAME)
             AboutRow("Package", BuildConfig.APPLICATION_ID)
             AboutRow("Habits", habitCount.toString())
@@ -515,4 +567,32 @@ private fun formatBackupSize(size: Long): String = when {
     size >= 1024 * 1024 -> String.format(Locale.ENGLISH, "%.1f MB", size / (1024.0 * 1024.0))
     size >= 1024 -> String.format(Locale.ENGLISH, "%.1f KB", size / 1024.0)
     else -> "$size B"
+}
+
+@Composable
+private fun DashboardToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun DashboardOrderRow(label: String, index: Int, size: Int, onMove: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        TextButton(onClick = { onMove(index - 1) }, enabled = index > 0) { Text("Up") }
+        TextButton(onClick = { onMove(index + 1) }, enabled = index in 0 until size - 1) { Text("Down") }
+    }
+}
+
+private fun moveSection(parts: List<String>, section: String, target: Int): String {
+    val list = parts.toMutableList()
+    val from = list.indexOf(section)
+    if (from < 0) return parts.joinToString(",")
+    val to = target.coerceIn(0, list.lastIndex)
+    if (from == to) return parts.joinToString(",")
+    val item = list.removeAt(from)
+    list.add(to, item)
+    return list.joinToString(",")
 }

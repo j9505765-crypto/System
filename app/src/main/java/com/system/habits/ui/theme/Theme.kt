@@ -26,6 +26,7 @@ fun SystemTheme(
         ThemeMode.SYSTEM -> systemDark
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
+        ThemeMode.BLACK -> true
     }
     val accent = Color(accentColor)
     val colorScheme = if (dark) {
@@ -36,13 +37,13 @@ fun SystemTheme(
             onPrimaryContainer = Color(0xFFF5F5F5),
             secondary = Color(0xFFA8A8A8),
             onSecondary = Color(0xFF121212),
-            background = Color(0xFF121212),
+            background = if (themeMode == ThemeMode.BLACK) Color.Black else Color(0xFF0B0B0F),
             onBackground = Color(0xFFF5F5F5),
-            surface = Color(0xFF1E1E1E),
+            surface = if (themeMode == ThemeMode.BLACK) Color(0xFF0A0A0E) else Color(0xFF17171E),
             onSurface = Color(0xFFF5F5F5),
-            surfaceVariant = Color(0xFF2C2C2C),
+            surfaceVariant = if (themeMode == ThemeMode.BLACK) Color(0xFF17171C) else Color(0xFF23232C),
             onSurfaceVariant = Color(0xFFB8B8B8),
-            outline = Color(0xFF3A3A3A),
+            outline = Color(0xFF2E2E3A),
             error = Color(0xFFF87171)
         )
     } else {
@@ -73,8 +74,8 @@ fun SystemTheme(
     )
     val shapes = Shapes(
         small = RoundedCornerShape(8.dp),
-        medium = RoundedCornerShape(16.dp),
-        large = RoundedCornerShape(20.dp)
+        medium = RoundedCornerShape(20.dp),
+        large = RoundedCornerShape(26.dp)
     )
     MaterialTheme(colorScheme = colorScheme, typography = typography, shapes = shapes, content = content)
 }

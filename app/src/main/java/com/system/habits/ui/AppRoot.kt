@@ -37,6 +37,12 @@ import com.system.habits.data.FullSnapshot
 import com.system.habits.data.HabitEntity
 import com.system.habits.data.HabitEventEntity
 import com.system.habits.data.ThemeMode
+import com.system.habits.data.CategoryEntity
+import com.system.habits.data.DayNoteEntity
+import com.system.habits.data.DashboardLayout
+import com.system.habits.widgets.WidgetUpdater
+import org.json.JSONArray
+import org.json.JSONObject
 import com.system.habits.reminders.ReminderScheduler
 import com.system.habits.ui.theme.SystemTheme
 import kotlinx.coroutines.flow.SharingStarted
@@ -68,6 +74,12 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
     val balanceSettings: StateFlow<BalanceSettingsEntity?> = repo.balanceSettingsFlow.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), null
     )
+    val categories: StateFlow<List<CategoryEntity>> = repo.categoriesFlow.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+    )
+    val notes: StateFlow<List<DayNoteEntity>> = repo.notesFlow.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+    )
 
     private val cloudManager = CloudBackupManager(app.applicationContext, repo, repo.prefs)
     private val _cloudBackups = MutableStateFlow<List<BackupListItem>>(emptyList())
@@ -90,11 +102,199 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
             repo.habitsFlow.first().forEach { habit ->
                 ReminderScheduler.schedule(app.applicationContext, habit, enabled)
             }
+            WidgetUpdater.updateAllAsync(app.applicationContext)
         }
     }
 
     fun toggleDay(habitId: Long, date: LocalDate, completed: Boolean) {
-        viewModelScope.launch { repo.setCompleted(habitId, date, completed) }
+        viewModelScope.launch {
+            repo.setCompleted(habitId, date, completed)
+            WidgetUpdater.updateAllAsync(app.applicationContext)
+        }
+    }
+
+    fun setValue(habitId: Long, date: LocalDate, value: Double) {
+        viewModelScope.launch {
+            repo.setValue(habitId, date, value)
+            WidgetUpdater.updateAllAsync(app.applicationContext)
+        }
+    }
+
+    fun setSkipped(habitId: Long, date: LocalDate, skipped: Boolean) {
+        viewModelScope.launch {
+            repo.setSkipped(habitId, date, skipped)
+            WidgetUpdater.updateAllAsync(app.applicationContext)
+        }
+    }
+
+    fun setArchived(id: Long, archived: Boolean) {
+        viewModelScope.launch {
+            repo.setArchived(id, archived)
+            val habit = repo.habitsFlow.first().find { it.id == id }
+            if (habit != null) {
+                ReminderScheduler.schedule(app.applicationContext, habit, prefs.value.notificationsEnabled)
+            }
+            WidgetUpdater.updateAllAsync(app.applicationContext)
+        }
+    }
+
+    fun setPaused(id: Long, paused: Boolean) {
+        viewModelScope.launch {
+            repo.setPaused(id, paused)
+            val habit = repo.habitsFlow.first().find { it.id == id }
+            if (habit != null) {
+                ReminderScheduler.schedule(app.applicationContext, habit, prefs.value.notificationsEnabled)
+            }
+            WidgetUpdater.updateAllAsync(app.applicationContext)
+        }
+    }
+
+    fun addCategory(name: String) {
+        viewModelScope.launch { repo.addCategory(name) }
+    }
+
+    fun renameCategory(id: Long, name: String) {
+        viewModelScope.launch { repo.renameCategory(id, name) }
+    }
+
+    fun deleteCategory(id: Long) {
+        viewModelScope.launch { repo.deleteCategory(id) }
+    }
+
+    fun saveNote(date: LocalDate, note: String) {
+        viewModelScope.launch { repo.saveNote(date.toEpochDay(), note) }
+    }
+
+    fun setDashboardLayout(layout: DashboardLayout) {
+        viewModelScope.launch { repo.prefs.setDashboardLayout(layout) }
+    }
+
+    fun setDashboardOrder(order: String) {
+        viewModelScope.launch { repo.prefs.setDashboardOrder(order) }
+    }
+
+    fun setDashboardVisibility(todayCard: Boolean, balanceCard: Boolean, progressCard: Boolean) {
+        viewModelScope.launch { repo.prefs.setDashboardVisibility(todayCard, balanceCard, progressCard) }
+    }
+
+    fun setGraceDays(days: Int) {
+        viewModelScope.launch {
+            repo.prefs.setGraceDays(days)
+            repo.processPendingScoring()
+        }
+    }
+
+    private fun habitById(): Map<Long, HabitEntity> = habits.value.associateBy { it.id }
+
+    private fun doneDatesByHabit(): Map<Long, Set<LocalDate>> {
+        val byId = habitById()
+        return completions.value.filter { c ->
+            !c.isSkipped() && (byId[c.habitId]?.let { h -> !h.isQuantified() || c.value >= h.targetValue } ?: true)
+        }.groupBy({ it.habitId }, { LocalDate.ofEpochDay(it.epochDay) }).mapValues { it.value.toSet() }
+    }
+
+    private fun periodPercent(from: LocalDate, to: LocalDate): Int {
+        val active = habits.value.filter { !it.archived && !it.paused }
+        val done = doneDatesByHabit()
+        var scheduled = 0
+        var completed = 0
+        active.forEach { habit ->
+            val skippedEpochs = completions.value.filter { it.habitId == habit.id && it.isSkipped() }.map { it.epochDay }.toSet()
+            val days = scheduledDays(habit, from, to, skippedEpochs)
+            scheduled += days.size
+            completed += days.count { (done[habit.id] ?: emptySet()).contains(it) }
+        }
+        return if (scheduled == 0) 0 else ((completed * 100.0) / scheduled).toInt()
+    }
+
+    fun shareProgressText() {
+        val today = LocalDate.now()
+        val (wFrom, wTo) = weekRange(today)
+        val (mFrom, mTo) = monthRange(today)
+        val bal = balanceSettings.value?.balance ?: transactions.value.fold(0L) { a, tx -> BalanceLogic.saturatingAdd(a, tx.points) }
+        val text = buildString {
+            appendLine("LevelUp progress")
+            appendLine("Today: ${periodPercent(today, today)}%")
+            appendLine("This week: ${periodPercent(wFrom, wTo)}%")
+            appendLine("This month: ${periodPercent(mFrom, mTo)}%")
+            appendLine("Balance: ${BalanceLogic.formatSigned(bal)} points")
+        }.trim()
+        shareText(app.applicationContext, "LevelUp progress", text)
+    }
+
+    fun shareProgressImage() {
+        val today = LocalDate.now()
+        val (wFrom, wTo) = weekRange(today)
+        val bal = balanceSettings.value?.balance ?: transactions.value.fold(0L) { a, tx -> BalanceLogic.saturatingAdd(a, tx.points) }
+        val done = doneDatesByHabit()
+        val lines = habits.value.filter { !it.archived && !it.paused }.take(8).map { habit ->
+            val streaks = computeStreaks(habit, done[habit.id] ?: emptySet(), today)
+            "${habit.name} - streak ${streaks.current}"
+        }
+        shareProgressImage(
+            app.applicationContext,
+            "This week ${periodPercent(wFrom, wTo)}%",
+            lines + "Balance ${BalanceLogic.formatSigned(bal)} points"
+        )
+    }
+
+    fun shareHistoryCsv() {
+        val byId = habitById()
+        val sb = StringBuilder()
+        sb.appendLine("date,habit,status,value,unit")
+        completions.value.sortedWith(compareBy({ it.epochDay }, { it.habitId })).forEach { c ->
+            val habit = byId[c.habitId]
+            val date = LocalDate.ofEpochDay(c.epochDay).toString()
+            val status = if (c.isSkipped()) "SKIPPED" else "DONE"
+            val value = if (habit != null && habit.isQuantified()) formatValue(c.value) else ""
+            val unit = habit?.unit ?: ""
+            sb.appendLine(listOf(date, habit?.name ?: c.habitId.toString(), status, value, unit).joinToString(",") { csvEscape(it) })
+        }
+        shareFile(app.applicationContext, "system-history.csv", sb.toString(), "text/csv")
+    }
+
+    fun shareTransactionsCsv() {
+        val sb = StringBuilder()
+        sb.appendLine("date,time,habit,type,points,description")
+        transactions.value.sortedWith(compareBy({ it.occurredAt }, { it.referenceKey })).forEach { tx ->
+            val dt = java.time.Instant.ofEpochMilli(tx.occurredAt).atZone(java.time.ZoneId.systemDefault())
+            val row = listOf(
+                dt.toLocalDate().toString(), dt.toLocalTime().toString().take(8),
+                tx.habitName, tx.type, tx.points.toString(), tx.description
+            )
+            sb.appendLine(row.joinToString(",") { csvEscape(it) })
+        }
+        shareFile(app.applicationContext, "system-transactions.csv", sb.toString(), "text/csv")
+    }
+
+    fun shareStatsJson() {
+        val today = LocalDate.now()
+        val done = doneDatesByHabit()
+        val active = habits.value.filter { !it.archived }
+        val overall = overallStats(active, done, today)
+        val root = JSONObject()
+        root.put("app", "LevelUp")
+        root.put("exportedAt", System.currentTimeMillis())
+        root.put("completionPercent", overall.completionPercent)
+        root.put("totalCompletions", overall.totalCompletions)
+        root.put("currentStreak", overall.currentStreak)
+        root.put("bestStreak", overall.bestStreak)
+        root.put("last7Percent", overall.last7Percent)
+        root.put("last30Percent", overall.last30Percent)
+        val arr = JSONArray()
+        active.forEach { habit ->
+            val streaks = computeStreaks(habit, done[habit.id] ?: emptySet(), today)
+            val obj = JSONObject()
+            obj.put("name", habit.name)
+            obj.put("type", habit.habitType)
+            obj.put("trackType", habit.trackType)
+            obj.put("currentStreak", streaks.current)
+            obj.put("bestStreak", streaks.best)
+            obj.put("totalCompletions", (done[habit.id] ?: emptySet()).size)
+            arr.put(obj)
+        }
+        root.put("habits", arr)
+        shareFile(app.applicationContext, "system-statistics.json", root.toString(2), "application/json")
     }
 
     fun saveHabit(draft: HabitEntity, isEdit: Boolean) {
@@ -108,6 +308,7 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
             }
             val saved = draft.copy(id = savedId)
             ReminderScheduler.schedule(app.applicationContext, saved, prefs.value.notificationsEnabled)
+            WidgetUpdater.updateAllAsync(app.applicationContext)
         }
     }
 
@@ -115,23 +316,36 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
         viewModelScope.launch {
             repo.deleteHabit(id)
             ReminderScheduler.cancel(app.applicationContext, id)
+            WidgetUpdater.updateAllAsync(app.applicationContext)
         }
     }
 
     fun moveHabit(id: Long, direction: Int) {
-        viewModelScope.launch { repo.moveHabit(id, direction) }
+        viewModelScope.launch {
+            repo.moveHabit(id, direction)
+            WidgetUpdater.updateAllAsync(app.applicationContext)
+        }
     }
 
     fun recordOccurrence(habitId: Long) {
-        viewModelScope.launch { repo.recordOccurrence(habitId, LocalDate.now()) }
+        viewModelScope.launch {
+            repo.recordOccurrence(habitId, LocalDate.now())
+            WidgetUpdater.updateAllAsync(app.applicationContext)
+        }
     }
 
     fun undoOccurrence(habitId: Long) {
-        viewModelScope.launch { repo.removeLastOccurrence(habitId, LocalDate.now()) }
+        viewModelScope.launch {
+            repo.removeLastOccurrence(habitId, LocalDate.now())
+            WidgetUpdater.updateAllAsync(app.applicationContext)
+        }
     }
 
     fun addManualCorrection(points: Long, description: String) {
-        viewModelScope.launch { repo.manualCorrection(points, description, LocalDate.now()) }
+        viewModelScope.launch {
+            repo.manualCorrection(points, description, LocalDate.now())
+            WidgetUpdater.updateAllAsync(app.applicationContext)
+        }
     }
 
     private fun nextAttemptMillis(): Long =
@@ -329,6 +543,7 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
                     CloudBackupScheduler.cancel(app.applicationContext)
                 }
                 _cloudBackups.value = emptyList()
+                WidgetUpdater.updateAllAsync(app.applicationContext)
                 _cloudMessage.value = "Restored ${item.name}. A safety snapshot was saved before replacing your data. Reconnect GitHub if this restore cleared the connection."
             } catch (e: Exception) {
                 val msg = "Restore failed: ${e.message}. Your current data was not silently overwritten; a safety snapshot is saved on this phone when available."
@@ -360,7 +575,9 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
             events = events.value,
             transactions = transactions.value,
             balanceSettings = balanceSettings.value,
-            prefs = prefs.value
+            prefs = prefs.value,
+            categories = categories.value,
+            notes = notes.value
         )
     )
 
@@ -384,6 +601,7 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
                         CloudBackupScheduler.cancel(app.applicationContext)
                     }
                     _cloudBackups.value = emptyList()
+                    WidgetUpdater.updateAllAsync(app.applicationContext)
                 }
                 true
             }
@@ -394,9 +612,11 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
 }
 
 enum class MainTab(val label: String, val glyph: String) {
-    HOME("Home", "\u2302"),
-    OVERVIEW("Overview", "\u2630"),
+    DASHBOARD("Dashboard", "\u2302"),
+    HABITS("Habits", "\u2630"),
+    CALENDAR("Calendar", "\u25A6"),
     STATISTICS("Statistics", "\u2197"),
+    BALANCE("Balance", "\u25C9"),
     SETTINGS("Settings", "\u2699")
 }
 
@@ -408,6 +628,8 @@ fun SystemAppRoot(vm: SystemViewModel) {
     val transactions by vm.transactions.collectAsState()
     val events by vm.events.collectAsState()
     val balanceSettings by vm.balanceSettings.collectAsState()
+    val categories by vm.categories.collectAsState()
+    val notes by vm.notes.collectAsState()
     val cloudBackups by vm.cloudBackups.collectAsState()
     val cloudBusy by vm.cloudBusy.collectAsState()
     val cloudMessage by vm.cloudMessage.collectAsState()
@@ -424,16 +646,27 @@ fun SystemAppRoot(vm: SystemViewModel) {
             .groupBy { it.habitId }
             .mapValues { (_, dayEvents) -> dayEvents.sumOf { it.occurrenceCount } }
     }
-    val completionsByHabit = remember(completions) {
-        completions.groupBy({ it.habitId }, { LocalDate.ofEpochDay(it.epochDay) })
+    val habitById = remember(habits) { habits.associateBy { it.id } }
+    val completionsByHabit = remember(completions, habitById) {
+        completions.filter { c ->
+            !c.isSkipped() && (habitById[c.habitId]?.let { h -> !h.isQuantified() || c.value >= h.targetValue } ?: true)
+        }.groupBy({ it.habitId }, { LocalDate.ofEpochDay(it.epochDay) })
             .mapValues { it.value.toSet() }
     }
-    var tab by rememberSaveable { mutableStateOf(MainTab.HOME) }
+    val skippedByHabit = remember(completions) {
+        completions.filter { it.isSkipped() }
+            .groupBy({ it.habitId }, { LocalDate.ofEpochDay(it.epochDay) })
+            .mapValues { it.value.toSet() }
+    }
+    val valuesByHabitDay = remember(completions) {
+        completions.filter { !it.isSkipped() }.associate { (it.habitId to LocalDate.ofEpochDay(it.epochDay)) to it.value }
+    }
+    val notesMap = remember(notes) { notes.associate { it.epochDay to it.note } }
+    var tab by rememberSaveable { mutableStateOf(MainTab.DASHBOARD) }
     var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
     var formOpen by rememberSaveable { mutableStateOf(false) }
     var formIsEdit by rememberSaveable { mutableStateOf(false) }
     var formHabitId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var balanceOpen by rememberSaveable { mutableStateOf(false) }
 
     fun closeForm() {
         formOpen = false
@@ -441,10 +674,9 @@ fun SystemAppRoot(vm: SystemViewModel) {
         formHabitId = null
     }
 
-    BackHandler(enabled = formOpen || balanceOpen || detailId != null) {
+    BackHandler(enabled = formOpen || detailId != null) {
         when {
             formOpen -> closeForm()
-            balanceOpen -> balanceOpen = false
             else -> detailId = null
         }
     }
@@ -460,7 +692,6 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                 onClick = {
                                     tab = item
                                     detailId = null
-                                    balanceOpen = false
                                     closeForm()
                                 },
                                 icon = { Text(item.glyph, fontSize = 20.sp) },
@@ -485,6 +716,7 @@ fun SystemAppRoot(vm: SystemViewModel) {
                             } else {
                                 HabitFormScreen(
                                     initial = initial,
+                                    categories = categories,
                                     onBack = { closeForm() },
                                     onSave = { draft ->
                                         val wasEdit = formIsEdit
@@ -499,15 +731,6 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                     }
                                 )
                             }
-                        }
-                        balanceOpen -> {
-                            BalanceScreen(
-                                balance = balance,
-                                transactions = transactions,
-                                balanceSettings = balanceSettings,
-                                onBack = { balanceOpen = false },
-                                onManualCorrection = { points, description -> vm.addManualCorrection(points, description) }
-                            )
                         }
                         detailId != null -> {
                             val habit = habits.find { it.id == detailId }
@@ -537,12 +760,34 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                     transactionsForHabit = transactionsByHabit[habit.id].orEmpty(),
                                     occurrencesToday = occurrencesTodayByHabit[habit.id] ?: 0,
                                     onRecordOccurrence = { vm.recordOccurrence(it) },
-                                    onUndoOccurrence = { vm.undoOccurrence(it) }
+                                    onUndoOccurrence = { vm.undoOccurrence(it) },
+                                    valuesByDate = remember(habit.id, valuesByHabitDay) {
+                                        valuesByHabitDay.entries
+                                            .filter { it.key.first == habit.id }
+                                            .associate { it.key.second to it.value }
+                                    },
+                                    skippedDays = skippedByHabit[habit.id] ?: emptySet(),
+                                    categoryName = categories.find { it.id == habit.categoryId }?.name ?: "",
+                                    onSetValue = { id, date, value -> vm.setValue(id, date, value) },
+                                    onSetSkipped = { id, date, skipped -> vm.setSkipped(id, date, skipped) },
+                                    onToggleArchive = { id, archived -> vm.setArchived(id, archived) },
+                                    onTogglePaused = { id, paused -> vm.setPaused(id, paused) }
                                 )
                             }
                         }
                         else -> when (tab) {
-                            MainTab.HOME -> {
+                            MainTab.DASHBOARD -> {
+                                DashboardScreen(
+                                    habits = habits,
+                                    completionsByHabit = completionsByHabit,
+                                    transactions = transactions,
+                                    prefs = prefs,
+                                    balance = balance,
+                                    onOpenBalance = { tab = MainTab.BALANCE },
+                                    onOpenHabit = { detailId = it }
+                                )
+                            }
+                            MainTab.HABITS -> {
                                 val sorted = remember(habits, completionsByHabit, prefs.defaultSorting) {
                                     sortHabits(habits, completionsByHabit, prefs.defaultSorting, LocalDate.now())
                                 }
@@ -567,17 +812,34 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                     },
                                     onMove = { id, dir -> vm.moveHabit(id, dir) },
                                     balance = balance,
-                                    onOpenBalance = { balanceOpen = true },
+                                    onOpenBalance = { tab = MainTab.BALANCE },
                                     occurrencesToday = occurrencesTodayByHabit,
                                     onRecordOccurrence = { vm.recordOccurrence(it) },
-                                    onUndoOccurrence = { vm.undoOccurrence(it) }
+                                    onUndoOccurrence = { vm.undoOccurrence(it) },
+                                    categories = categories,
+                                    valuesByHabitDay = valuesByHabitDay,
+                                    onSetValue = { id, date, value -> vm.setValue(id, date, value) },
+                                    onArchive = { id, archived -> vm.setArchived(id, archived) },
+                                    onAddCategory = { name -> vm.addCategory(name) },
+                                    onRenameCategory = { id, name -> vm.renameCategory(id, name) },
+                                    onDeleteCategory = { id -> vm.deleteCategory(id) }
                                 )
                             }
-                            MainTab.OVERVIEW -> OverviewScreen(
+                            MainTab.CALENDAR -> CalendarScreen(
                                 habits = habits,
-                                completionsByHabit = completionsByHabit,
-                                onOpen = { detailId = it },
-                                onToggleDay = { id, date, done -> vm.toggleDay(id, date, done) }
+                                completions = completions,
+                                notes = notesMap,
+                                onToggleDay = { id, date, done -> vm.toggleDay(id, date, done) },
+                                onSetValue = { id, date, value -> vm.setValue(id, date, value) },
+                                onSetSkipped = { id, date, skipped -> vm.setSkipped(id, date, skipped) },
+                                onSaveNote = { date, note -> vm.saveNote(date, note) }
+                            )
+                            MainTab.BALANCE -> BalanceScreen(
+                                balance = balance,
+                                transactions = transactions,
+                                balanceSettings = balanceSettings,
+                                onBack = { tab = MainTab.DASHBOARD },
+                                onManualCorrection = { points, description -> vm.addManualCorrection(points, description) }
                             )
                             MainTab.STATISTICS -> StatisticsScreen(
                                 habits = habits,
@@ -587,7 +849,9 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                 balance = balance,
                                 totalEarned = totalEarned,
                                 totalDeducted = totalDeducted,
-                                onOpenBalance = { balanceOpen = true }
+                                onOpenBalance = { tab = MainTab.BALANCE },
+                                valuesByHabitDay = valuesByHabitDay,
+                                skippedByHabit = skippedByHabit
                             )
                             MainTab.SETTINGS -> SettingsScreen(
                                 prefs = prefs,
@@ -612,7 +876,16 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                 onBackupRepoChange = { vm.setBackupRepo(it) },
                                 onBackupNow = { vm.backupNow() },
                                 onRefreshBackups = { vm.refreshBackups() },
-                                onRestoreBackup = { item, passphrase -> vm.restoreBackup(item, passphrase) }
+                                onRestoreBackup = { item, passphrase -> vm.restoreBackup(item, passphrase) },
+                                onDashboardLayoutChange = { vm.setDashboardLayout(it) },
+                                onDashboardOrderChange = { vm.setDashboardOrder(it) },
+                                onDashboardVisibilityChange = { todayCard, balanceCard, progressCard -> vm.setDashboardVisibility(todayCard, balanceCard, progressCard) },
+                                onGraceChange = { vm.setGraceDays(it) },
+                                onShareProgressText = { vm.shareProgressText() },
+                                onShareProgressImage = { vm.shareProgressImage() },
+                                onShareHistoryCsv = { vm.shareHistoryCsv() },
+                                onShareTransactionsCsv = { vm.shareTransactionsCsv() },
+                                onShareStatsJson = { vm.shareStatsJson() }
                             )
                         }
                     }

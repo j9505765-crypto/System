@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:orientation="vertical"
+    android:padding="12dp" android:background="#1E1E1E" android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:id="@+id/widget_title" android:text="@string/app_name" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/widget_balance" android:text="Balance: 0" android:textColor="#2DD4BF" android:textSize="14sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/widget_progress" android:text="Today: 0%" android:textColor="#FFFFFF" android:textSize="14sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/widget_list" android:text="No habits due today" android:textColor="#CCCCCC" android:textSize="12sp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <Button android:id="@+id/widget_complete" android:text="Complete next due habit" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+</LinearLayout>

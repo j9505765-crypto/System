@@ -84,7 +84,7 @@ class BackupTest {
         assertFalse(json.contains("backupOwner"))
         assertFalse(json.contains("githubUser"))
         assertFalse(json.contains("hasRecoveryPassphrase"))
-        assertTrue(json.contains("\"version\": 2") || json.contains("\"version\":2"))
+        assertTrue(json.contains("\"version\": 3") || json.contains("\"version\":3"))
 
         val restored = Backup.importJson(json)
         assertEquals(2, restored.habits.size)

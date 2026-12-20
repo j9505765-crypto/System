@@ -265,7 +265,7 @@ class CloudBackupManager(
         }
         val path = "$BACKUP_DIR/$fileName"
         try {
-            gh.uploadFile(current.backupOwner, current.backupRepo, path, containerBytes, "System encrypted backup $fileName")
+            gh.uploadFile(current.backupOwner, current.backupRepo, path, containerBytes, "LevelUp encrypted backup $fileName")
             val verified = gh.verifyUploaded(current.backupOwner, current.backupRepo, path, containerBytes)
             if (!verified) throw IllegalStateException("Upload verification failed (size/SHA mismatch on GitHub)")
         } catch (e: Exception) {

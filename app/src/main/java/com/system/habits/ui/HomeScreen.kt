@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -26,6 +27,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import com.system.habits.data.CategoryEntity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,11 +69,27 @@ fun HomeScreen(
     onOpenBalance: () -> Unit = {},
     occurrencesToday: Map<Long, Int> = emptyMap(),
     onRecordOccurrence: (Long) -> Unit = {},
-    onUndoOccurrence: (Long) -> Unit = {}
+    onUndoOccurrence: (Long) -> Unit = {},
+    categories: List<CategoryEntity> = emptyList(),
+    valuesByHabitDay: Map<Pair<Long, LocalDate>, Double> = emptyMap(),
+    onSetValue: (Long, LocalDate, Double) -> Unit = { _, _, _ -> },
+    onArchive: (Long, Boolean) -> Unit = { _, _ -> },
+    onAddCategory: (String) -> Unit = {},
+    onRenameCategory: (Long, String) -> Unit = { _, _ -> },
+    onDeleteCategory: (Long) -> Unit = {}
 ) {
     val today = remember { LocalDate.now() }
     var deleteCandidate by remember { mutableStateOf<HabitEntity?>(null) }
+    var search by remember { mutableStateOf("") }
+    var categoryFilter by remember { mutableStateOf<Long?>(null) } // null=all, -1=archived
+    var showArchived by remember { mutableStateOf(false) }
+    var showCategories by remember { mutableStateOf(false) }
     val doneToday = habits.count { (completionsByHabit[it.id] ?: emptySet()).contains(today) }
+    val visibleHabits = habits.filter { habit ->
+        (!habit.archived || showArchived) &&
+        (categoryFilter == null || habit.categoryId == categoryFilter) &&
+        (search.isBlank() || habit.name.contains(search, ignoreCase = true) || habit.description.contains(search, ignoreCase = true))
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -76,7 +98,7 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("System", style = MaterialTheme.typography.headlineSmall)
+                    Text("LevelUp", style = MaterialTheme.typography.headlineSmall)
                     Text(
                         if (habits.isEmpty()) "Your daily rhythm, in one place"
                         else "${habits.size} habit${if (habits.size == 1) "" else "s"} \u00B7 $doneToday done today",
@@ -99,6 +121,21 @@ fun HomeScreen(
                     )
                 }
             }
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                label = { Text("Search habits") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+            )
+            Row(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !showArchived && categoryFilter == null, onClick = { showArchived = false; categoryFilter = null }, label = { Text("All") })
+                FilterChip(selected = showArchived, onClick = { showArchived = true }, label = { Text("Archived") })
+                categories.take(4).forEach { cat ->
+                    FilterChip(selected = !showArchived && categoryFilter == cat.id, onClick = { showArchived = false; categoryFilter = cat.id }, label = { Text(cat.name) })
+                }
+                TextButton(onClick = { showCategories = true }) { Text("Categories") }
+            }
             if (habits.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     EmptyState(
@@ -115,14 +152,14 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp)
                 ) {
-                    itemsIndexed(habits, key = { _, habit -> habit.id }) { index, habit ->
+                    itemsIndexed(visibleHabits, key = { _, habit -> habit.id }) { index, habit ->
                         HabitCard(
                             habit = habit,
                             completed = completionsByHabit[habit.id] ?: emptySet(),
                             today = today,
                             compact = prefs.cardDensity == CardDensity.COMPACT,
                             canMoveUp = index > 0,
-                            canMoveDown = index < habits.lastIndex,
+                            canMoveDown = index < visibleHabits.lastIndex,
                             onOpen = { onOpen(habit.id) },
                             onEdit = { onEdit(habit.id) },
                             onDelete = { deleteCandidate = habit },
@@ -130,7 +167,11 @@ fun HomeScreen(
                             onMove = { dir -> onMove(habit.id, dir) },
                             occurrencesToday = occurrencesToday[habit.id] ?: 0,
                             onRecordOccurrence = { onRecordOccurrence(habit.id) },
-                            onUndoOccurrence = { onUndoOccurrence(habit.id) }
+                            onUndoOccurrence = { onUndoOccurrence(habit.id) },
+                            todayValue = valuesByHabitDay[habit.id to today] ?: 0.0,
+                            onSetValue = { v -> onSetValue(habit.id, today, v) },
+                            onArchive = { onArchive(habit.id, !habit.archived) },
+                            categoryName = categories.find { it.id == habit.categoryId }?.name ?: ""
                         )
                     }
                 }
@@ -144,6 +185,30 @@ fun HomeScreen(
         ) {
             Text("+  Add habit", fontWeight = FontWeight.SemiBold)
         }
+    }
+
+    if (showCategories) {
+        var newCat by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCategories = false },
+            title = { Text("Categories") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (categories.isEmpty()) Text("No categories yet. Create one like Health, Study or Work.", style = MaterialTheme.typography.bodySmall)
+                    categories.forEach { cat ->
+                        var renameText by remember(cat.id) { mutableStateOf(cat.name) }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedTextField(value = renameText, onValueChange = { renameText = it }, singleLine = true, label = { Text(cat.name) }, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { onRenameCategory(cat.id, renameText) }) { Text("Save") }
+                            TextButton(onClick = { onDeleteCategory(cat.id) }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                        }
+                    }
+                    OutlinedTextField(value = newCat, onValueChange = { newCat = it }, label = { Text("New category") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    TextButton(onClick = { if (newCat.isNotBlank()) { onAddCategory(newCat); newCat = "" } }) { Text("Add category") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showCategories = false }) { Text("Done") } }
+        )
     }
 
     deleteCandidate?.let { habit ->
@@ -178,7 +243,11 @@ private fun HabitCard(
     onMove: (Int) -> Unit,
     occurrencesToday: Int = 0,
     onRecordOccurrence: () -> Unit = {},
-    onUndoOccurrence: () -> Unit = {}
+    onUndoOccurrence: () -> Unit = {},
+    todayValue: Double = 0.0,
+    onSetValue: (Double) -> Unit = {},
+    onArchive: () -> Unit = {},
+    categoryName: String = ""
 ) {
     var menuOpen by remember(habit.id) { mutableStateOf(false) }
     val doneToday = completed.contains(today)
@@ -219,7 +288,7 @@ private fun HabitCard(
                             color = if (habit.isBad()) MaterialTheme.colorScheme.error.copy(alpha = 0.16f) else Color(habit.color).copy(alpha = 0.18f)
                         ) {
                             Text(
-                                if (habit.isBad()) "BAD HABIT" else "GOOD HABIT",
+                                if (habit.archived) "ARCHIVED" else if (habit.paused) "PAUSED" else if (habit.isBad()) "BAD HABIT" else "GOOD HABIT",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (habit.isBad()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
@@ -258,6 +327,10 @@ private fun HabitCard(
                             onClick = { menuOpen = false; onMove(1) }
                         )
                         DropdownMenuItem(
+                            text = { Text(if (habit.archived) "Restore habit" else "Archive habit") },
+                            onClick = { menuOpen = false; onArchive() }
+                        )
+                        DropdownMenuItem(
                             text = { Text("Delete habit", color = MaterialTheme.colorScheme.error) },
                             onClick = { menuOpen = false; onDelete() }
                         )
@@ -265,7 +338,7 @@ private fun HabitCard(
                 }
             }
             Spacer(modifier = Modifier.height(14.dp))
-            PixelGrid(habit, completed, today)
+            PixelGrid(habit, completed, today, values = if (habit.isQuantified()) mapOf(today to todayValue) else emptyMap())
             Spacer(modifier = Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -274,6 +347,7 @@ private fun HabitCard(
                         habit.schedule() == ScheduleType.WEEKLY -> "$weekCount of ${habit.weeklyTarget.coerceIn(1, 7)} this week"
                         habit.isBad() && doneToday -> "Avoided today"
                         habit.isBad() -> if (scheduledToday) "Not avoided yet today" else "Rest day today"
+                        habit.isQuantified() -> if (todayValue >= habit.targetValue && habit.targetValue > 0) "Target met today" else if (todayValue > 0) "Partially done today" else if (scheduledToday) "Due today" else "Rest day today"
                         doneToday -> "Completed today"
                         scheduledToday -> "Due today"
                         else -> "Rest day today"
@@ -315,6 +389,31 @@ private fun HabitCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+                }
+            }
+            if (habit.isQuantified()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                var manualOpen by remember(habit.id) { mutableStateOf(false) }
+                var manualText by remember(habit.id, todayValue) { mutableStateOf(formatValue(todayValue)) }
+                val step = if (habit.track() == com.system.habits.data.TrackType.COUNT) 1.0 else 0.5
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${formatValue(todayValue)} / ${formatValue(habit.targetValue)}${if (habit.unit.isNotBlank()) " " + habit.unit else ""}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = { onSetValue((todayValue - step).coerceAtLeast(0.0)) }, enabled = todayValue > 0) { Text("−") }
+                    Button(onClick = { onSetValue(todayValue + step) }) { Text("+ ${formatValue(step)}") }
+                    TextButton(onClick = { manualOpen = true }) { Text("Enter") }
+                }
+                androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                    val frac = progressFraction(habit, todayValue)
+                    if (frac > 0f) Box(modifier = Modifier.fillMaxWidth(frac).height(8.dp).clip(RoundedCornerShape(50)).background(Color(habit.color)))
+                }
+                if (manualOpen) {
+                    AlertDialog(
+                        onDismissRequest = { manualOpen = false },
+                        title = { Text("Enter ${habit.name} value") },
+                        text = { OutlinedTextField(value = manualText, onValueChange = { manualText = it }, label = { Text("Value ${habit.unit}") }, singleLine = true) },
+                        confirmButton = { TextButton(onClick = { manualText.toDoubleOrNull()?.let { onSetValue(it) }; manualOpen = false }) { Text("Save") } },
+                        dismissButton = { TextButton(onClick = { manualOpen = false }) { Text("Cancel") } }
                     )
                 }
             }

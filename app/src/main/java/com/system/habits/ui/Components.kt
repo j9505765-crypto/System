@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,13 +49,18 @@ fun HabitIconTile(icon: String, color: Int, size: Dp = 48.dp, modifier: Modifier
             .background(Color(color)),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = icon,
-            color = textColorFor(color),
-            fontSize = (size.value * 0.42f).sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
+        val vector = vectorForStoredIcon(icon)
+        if (vector != null) {
+            Icon(imageVector = vector, contentDescription = icon, tint = textColorFor(color), modifier = Modifier.size(size * 0.54f))
+        } else {
+            Text(
+                text = icon,
+                color = textColorFor(color),
+                fontSize = (size.value * if (icon.length > 1) 0.34f else 0.42f).sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 
@@ -63,7 +69,9 @@ fun PixelGrid(
     habit: HabitEntity,
     completed: Set<LocalDate>,
     today: LocalDate,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    values: Map<LocalDate, Double> = emptyMap(),
+    skipped: Set<LocalDate> = emptySet()
 ) {
     val days = lastScheduledDays(habit, today, 28)
     Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -73,19 +81,22 @@ fun PixelGrid(
         days.forEach { day ->
             val isDone = completed.contains(day)
             val isToday = day == today
+            val frac = if (habit.isQuantified()) progressFraction(habit, values[day] ?: 0.0) else if (isDone) 1f else 0f
             val bg = when {
+                skipped.contains(day) -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                 isDone -> Color(habit.color)
+                frac > 0f -> Color(habit.color).copy(alpha = 0.25f + 0.55f * frac)
                 isToday -> Color.Transparent
                 else -> MaterialTheme.colorScheme.surfaceVariant
             }
             var cellModifier = Modifier
                 .weight(1f)
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(2.5.dp))
+                .clip(RoundedCornerShape(4.dp))
                 .background(bg)
-                .semantics { contentDescription = "$day ${if (isDone) "completed" else "missed"}" }
+                .semantics { contentDescription = "$day ${if (skipped.contains(day)) "skipped" else if (isDone) "completed" else if (frac > 0f) "partial" else "missed"}" }
             if (isToday && !isDone) {
-                cellModifier = cellModifier.border(1.5.dp, Color(habit.color), RoundedCornerShape(2.5.dp))
+                cellModifier = cellModifier.border(1.5.dp, Color(habit.color), RoundedCornerShape(4.dp))
             }
             Box(modifier = cellModifier)
         }

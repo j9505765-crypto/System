@@ -15,6 +15,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -59,8 +69,56 @@ import com.system.habits.data.HabitEntity
 import com.system.habits.data.HabitType
 import com.system.habits.data.PenaltyFrequency
 import com.system.habits.data.ScheduleType
+import com.system.habits.data.CategoryEntity
+import com.system.habits.data.CountMeasureRule
+import com.system.habits.data.TrackType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
+
+private class HabitFormState(initial: HabitEntity?) {
+    var name by mutableStateOf(initial?.name ?: "")
+    var description by mutableStateOf(initial?.description ?: "")
+    var icon by mutableStateOf(initial?.icon ?: HABIT_ICONS[0])
+    var color by mutableIntStateOf(initial?.color ?: HABIT_COLORS[1])
+    var scheduleType by mutableStateOf(initial?.schedule() ?: ScheduleType.DAILY)
+    var weekdays by mutableStateOf(
+        if (initial != null && initial.schedule() == ScheduleType.WEEKDAYS) initial.weekdaysMask else (1 or 2 or 4 or 8 or 16)
+    )
+    var weeklyTarget by mutableIntStateOf(initial?.weeklyTarget?.coerceIn(1, 7) ?: 3)
+    var customInterval by mutableIntStateOf(initial?.customIntervalDays?.coerceIn(1, 30) ?: 2)
+    var reminderEnabled by mutableStateOf(initial?.reminderEnabled ?: false)
+    var reminderMinutes by mutableIntStateOf(initial?.reminderMinutes ?: 450)
+    var habitType by mutableStateOf(initial?.type() ?: HabitType.GOOD)
+    var rewardText by mutableStateOf((initial?.rewardPoints ?: 0).toString())
+    var missedPenaltyText by mutableStateOf((initial?.missedPenalty ?: 0).toString())
+    var avoidanceRewardText by mutableStateOf((initial?.avoidanceReward ?: 0).toString())
+    var occurrencePenaltyText by mutableStateOf((initial?.occurrencePenalty ?: 0).toString())
+    var penaltyFrequency by mutableStateOf(initial?.penaltyFreq() ?: PenaltyFrequency.PER_OCCURRENCE)
+    var customEveryText by mutableStateOf((initial?.customPenaltyEvery ?: 1).toString())
+    var trackType by mutableStateOf(initial?.track() ?: TrackType.YES_NO)
+    var targetText by mutableStateOf(formatValue(initial?.targetValue ?: 1.0))
+    var unitText by mutableStateOf(initial?.unit ?: "")
+    var countRule by mutableStateOf(initial?.countRuleEnum() ?: CountMeasureRule.TARGET_ONLY)
+    var categoryId by mutableStateOf(initial?.categoryId ?: 0L)
+    var monthlyDay by mutableIntStateOf(initial?.monthlyDay ?: 1)
+    var startText by mutableStateOf(initial?.startEpochDay?.takeIf { it > 0 }?.let { java.time.LocalDate.ofEpochDay(it).toString() } ?: "")
+    var endText by mutableStateOf(initial?.endEpochDay?.takeIf { it > 0 }?.let { java.time.LocalDate.ofEpochDay(it).toString() } ?: "")
+    var paused by mutableStateOf(initial?.paused ?: false)
+    var emojiText by mutableStateOf(initial?.icon ?: "")
+    var pointsError by mutableStateOf<String?>(null)
+    var showTypeChangeConfirm by mutableStateOf(false)
+    var pendingDraft by mutableStateOf<HabitEntity?>(null)
+    var hexText by mutableStateOf(String.format("#%06X", (initial?.color ?: HABIT_COLORS[1]) and 0xFFFFFF))
+    var hexError by mutableStateOf<String?>(null)
+    var nameError by mutableStateOf<String?>(null)
+    var permissionMessage by mutableStateOf<String?>(null)
+    var scheduleError by mutableStateOf<String?>(null)
+    var showTimePicker by mutableStateOf(false)
+    var showDeleteConfirm by mutableStateOf(false)
+    var showIconPicker by mutableStateOf(false)
+    var showReminderControls by mutableStateOf(false)
+    var showCategoryPicker by mutableStateOf(false)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,504 +127,621 @@ fun HabitFormScreen(
     onBack: () -> Unit,
     onSave: (HabitEntity) -> Unit,
     onDelete: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    categories: List<CategoryEntity> = emptyList()
 ) {
     val context = LocalContext.current
-    var name by remember(initial?.id) { mutableStateOf(initial?.name ?: "") }
-    var description by remember(initial?.id) { mutableStateOf(initial?.description ?: "") }
-    var icon by remember(initial?.id) { mutableStateOf(initial?.icon ?: HABIT_ICONS[0]) }
-    var color by remember(initial?.id) { mutableIntStateOf(initial?.color ?: HABIT_COLORS[1]) }
-    var scheduleType by remember(initial?.id) { mutableStateOf(initial?.schedule() ?: ScheduleType.DAILY) }
-    var weekdays by remember(initial?.id) {
-        mutableStateOf(
-            if (initial != null && initial.schedule() == ScheduleType.WEEKDAYS) initial.weekdaysMask else (1 or 2 or 4 or 8 or 16)
-        )
-    }
-    var weeklyTarget by remember(initial?.id) { mutableIntStateOf(initial?.weeklyTarget?.coerceIn(1, 7) ?: 3) }
-    var customInterval by remember(initial?.id) { mutableIntStateOf(initial?.customIntervalDays?.coerceIn(1, 30) ?: 2) }
-    var reminderEnabled by remember(initial?.id) { mutableStateOf(initial?.reminderEnabled ?: false) }
-    var reminderMinutes by remember(initial?.id) { mutableIntStateOf(initial?.reminderMinutes ?: 450) }
-    var habitType by remember(initial?.id) { mutableStateOf(initial?.type() ?: HabitType.GOOD) }
-    var rewardText by remember(initial?.id) { mutableStateOf((initial?.rewardPoints ?: 0).toString()) }
-    var missedPenaltyText by remember(initial?.id) { mutableStateOf((initial?.missedPenalty ?: 0).toString()) }
-    var avoidanceRewardText by remember(initial?.id) { mutableStateOf((initial?.avoidanceReward ?: 0).toString()) }
-    var occurrencePenaltyText by remember(initial?.id) { mutableStateOf((initial?.occurrencePenalty ?: 0).toString()) }
-    var penaltyFrequency by remember(initial?.id) { mutableStateOf(initial?.penaltyFreq() ?: PenaltyFrequency.PER_OCCURRENCE) }
-    var customEveryText by remember(initial?.id) { mutableStateOf((initial?.customPenaltyEvery ?: 1).toString()) }
-    var pointsError by remember(initial?.id) { mutableStateOf<String?>(null) }
-    var showTypeChangeConfirm by remember { mutableStateOf(false) }
-    var pendingDraft by remember { mutableStateOf<HabitEntity?>(null) }
-    var hexText by remember(initial?.id) { mutableStateOf(String.format("#%06X", (initial?.color ?: HABIT_COLORS[1]) and 0xFFFFFF)) }
-    var hexError by remember(initial?.id) { mutableStateOf<String?>(null) }
-    var nameError by remember(initial?.id) { mutableStateOf<String?>(null) }
-    var permissionMessage by remember(initial?.id) { mutableStateOf<String?>(null) }
-    var scheduleError by remember(initial?.id) { mutableStateOf<String?>(null) }
-    var showTimePicker by remember { mutableStateOf(false) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    val form = remember(initial?.id) { HabitFormState(initial) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            reminderEnabled = true
-            permissionMessage = null
+            form.reminderEnabled = true
+            form.permissionMessage = null
         } else {
-            reminderEnabled = false
-            permissionMessage = "Notifications are not allowed, so reminders stay off. You can allow them in Android Settings > Apps > System > Notifications."
+            form.reminderEnabled = false
+            form.permissionMessage = "Notifications are not allowed, so reminders stay off. You can allow them in Android Settings > Apps > LevelUp > Notifications."
         }
     }
 
     fun enableReminder() {
-        permissionMessage = null
+        form.permissionMessage = null
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            reminderEnabled = true
+            form.reminderEnabled = true
         } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-            reminderEnabled = true
+            form.reminderEnabled = true
         } else {
             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
     fun save() {
-        val trimmed = name.trim()
+        val trimmed = form.name.trim()
         if (trimmed.isEmpty()) {
-            nameError = "Give the habit a name."
+            form.nameError = "Give the habit a name."
             return
         }
-        nameError = null
-        if (scheduleType == ScheduleType.WEEKDAYS && weekdays == 0) {
-            scheduleError = "Pick at least one weekday for this schedule."
+        form.nameError = null
+        if (form.scheduleType == ScheduleType.WEEKDAYS && form.weekdays == 0) {
+            form.scheduleError = "Pick at least one weekday for this schedule."
             return
         }
-        scheduleError = null
-        val reward = BalanceLogic.parsePoints(rewardText)
-        val missedP = BalanceLogic.parsePoints(missedPenaltyText)
-        val avoid = BalanceLogic.parsePoints(avoidanceRewardText)
-        val occurP = BalanceLogic.parsePoints(occurrencePenaltyText)
-        val customEvery = BalanceLogic.parsePoints(customEveryText)
+        form.scheduleError = null
+        val reward = BalanceLogic.parsePoints(form.rewardText)
+        val missedP = BalanceLogic.parsePoints(form.missedPenaltyText)
+        val avoid = BalanceLogic.parsePoints(form.avoidanceRewardText)
+        val occurP = BalanceLogic.parsePoints(form.occurrencePenaltyText)
+        val customEvery = BalanceLogic.parsePoints(form.customEveryText)
         if (reward == null || missedP == null || avoid == null || occurP == null || customEvery == null) {
-            pointsError = "Points must be whole numbers (commas are OK). Large values are fine."
+            form.pointsError = "Points must be whole numbers (commas are OK). Large values are fine."
             return
         }
-        if (habitType == HabitType.GOOD && (reward < 0 || missedP < 0)) {
-            pointsError = "Reward and missed penalty: enter 0 or more. The penalty is applied as negative automatically."
+        if (form.habitType == HabitType.GOOD && (reward < 0 || missedP < 0)) {
+            form.pointsError = "Reward and missed penalty: enter 0 or more. The penalty is applied as negative automatically."
             return
         }
         if (customEvery < 1) {
-            pointsError = "Custom penalty frequency must be at least 1."
+            form.pointsError = "Custom penalty frequency must be at least 1."
             return
         }
-        pointsError = null
+        form.pointsError = null
+        val effectiveTrack = if (form.habitType == HabitType.BAD) TrackType.QUIT else form.trackType
+        val parsedTarget = form.targetText.replace(",", "").toDoubleOrNull()
+        if ((effectiveTrack == TrackType.COUNT || effectiveTrack == TrackType.MEASURE) && (parsedTarget == null || parsedTarget <= 0)) {
+            form.pointsError = "Target must be a number greater than 0 for Count/Measure habits."
+            return
+        }
+        val startDay = if (form.startText.isBlank()) 0L else runCatching { java.time.LocalDate.parse(form.startText.trim()).toEpochDay() }.getOrNull()
+        val endDay = if (form.endText.isBlank()) 0L else runCatching { java.time.LocalDate.parse(form.endText.trim()).toEpochDay() }.getOrNull()
+        if (form.startText.isNotBlank() && startDay == null) { form.scheduleError = "Start date must look like 2026-12-21."; return }
+        if (form.endText.isNotBlank() && endDay == null) { form.scheduleError = "End date must look like 2027-01-31, or leave it blank."; return }
+        if (startDay == 0L && form.startText.isNotBlank()) { form.scheduleError = "Start date is invalid."; return }
+        if (endDay != null && endDay > 0 && startDay != null && startDay > 0 && endDay < startDay) { form.scheduleError = "End date is before the start date."; return }
+        form.scheduleError = null
         val draft = HabitEntity(
             id = initial?.id ?: 0L,
             name = trimmed,
-            description = description.trim(),
-            icon = icon,
-            color = color,
-            scheduleType = scheduleType.name,
-            weekdaysMask = if (scheduleType == ScheduleType.WEEKDAYS) weekdays else (initial?.weekdaysMask ?: 0),
-            weeklyTarget = weeklyTarget.coerceIn(1, 7),
-            customIntervalDays = customInterval.coerceIn(1, 30),
-            reminderEnabled = reminderEnabled,
-            reminderMinutes = reminderMinutes.coerceIn(0, 1439),
+            description = form.description.trim(),
+            icon = form.emojiText.trim().take(4).ifBlank { form.icon },
+            color = form.color,
+            scheduleType = form.scheduleType.name,
+            weekdaysMask = if (form.scheduleType == ScheduleType.WEEKDAYS) form.weekdays else (initial?.weekdaysMask ?: 0),
+            weeklyTarget = form.weeklyTarget.coerceIn(1, 7),
+            customIntervalDays = form.customInterval.coerceIn(1, 30),
+            reminderEnabled = form.reminderEnabled,
+            reminderMinutes = form.reminderMinutes.coerceIn(0, 1439),
             sortOrder = initial?.sortOrder ?: 0,
             createdAt = initial?.createdAt ?: System.currentTimeMillis(),
-            habitType = habitType.name,
+            habitType = form.habitType.name,
             rewardPoints = kotlin.math.abs(reward),
             missedPenalty = kotlin.math.abs(missedP),
             avoidanceReward = kotlin.math.abs(avoid),
             occurrencePenalty = kotlin.math.abs(occurP),
-            penaltyFrequency = penaltyFrequency.name,
+            penaltyFrequency = form.penaltyFrequency.name,
             customPenaltyEvery = customEvery,
-            scoringStartEpochDay = initial?.scoringStartEpochDay ?: 0
+            scoringStartEpochDay = initial?.scoringStartEpochDay ?: 0,
+            trackType = effectiveTrack.name,
+            targetValue = parsedTarget ?: 1.0,
+            unit = form.unitText.trim(),
+            countRule = form.countRule.name,
+            categoryId = form.categoryId,
+            archived = initial?.archived ?: false,
+            paused = form.paused,
+            startEpochDay = startDay ?: 0L,
+            endEpochDay = if (form.endText.isBlank()) 0L else (endDay ?: 0L),
+            monthlyDay = form.monthlyDay.coerceIn(1, 28)
         )
-        if (initial != null && initial.type() != habitType) {
-            pendingDraft = draft
-            showTypeChangeConfirm = true
+        if (initial != null && initial.type() != form.habitType) {
+            form.pendingDraft = draft
+            form.showTypeChangeConfirm = true
         } else {
             onSave(draft)
         }
     }
 
-    Column(
-        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "Back" }) {
-                Text("\u2190", fontSize = 24.sp)
-            }
-            Text(
-                if (initial == null) "New habit" else "Edit habit",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = { save() }) { Text("Save", fontWeight = FontWeight.SemiBold) }
-        }
+    val previewIcon = form.emojiText.trim().take(4).ifBlank { form.icon }
+    val previewVector = vectorForStoredIcon(previewIcon)
+    val selectedCategoryName = categories.firstOrNull { it.id == form.categoryId }?.name ?: "None"
+    val scheduleLabel = when (form.scheduleType) {
+        ScheduleType.DAILY -> "Daily"
+        ScheduleType.WEEKDAYS -> "Selected weekdays"
+        ScheduleType.WEEKLY -> "Weekly \u00B7 ${form.weeklyTarget}x"
+        ScheduleType.CUSTOM -> "Every ${form.customInterval} day${if (form.customInterval == 1) "" else "s"}"
+        ScheduleType.MONTHLY -> "Monthly \u00B7 day ${form.monthlyDay}"
+    }
+    val reminderSummary = if (!form.reminderEnabled) "Off" else "$scheduleLabel \u00B7 ${formatMinutes(form.reminderMinutes)}"
 
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it; if (it.isNotBlank()) nameError = null },
-                label = { Text("Name *") },
-                singleLine = true,
-                isError = nameError != null,
-                supportingText = { nameError?.let { Text(it, color = MaterialTheme.colorScheme.error) } },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = description,
-                onValueChange = { description = it },
-                label = { Text("Description (optional)") },
-                minLines = 2,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeader("Icon")
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            HabitFormHeader(isNew = initial == null, onBack = onBack)
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .imePadding().padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                HABIT_ICONS.forEach { candidate ->
-                    val selected = icon == candidate
+                HabitIconSection(form = form, previewIcon = previewIcon, previewVector = previewVector)
+
+                HabitIdentitySection(form = form)
+
+                HabitColorSection(form = form)
+
+                HabitTypeSection(form = form)
+
+                HabitTrackingSection(form = form)
+
+                HabitScheduleSection(form = form)
+
+                HabitReminderSection(form = form, reminderSummary = reminderSummary, onEnableReminder = { enableReminder() })
+
+                HabitCategorySection(form = form, selectedCategoryName = selectedCategoryName)
+
+                if (initial != null) {
+                    HabitDeleteSection(form = form)
+                }
+                Spacer(Modifier.height(112.dp))
+            }
+        }
+        if (!form.showIconPicker) {
+            Button(
+                onClick = { save() },
+                shape = RoundedCornerShape(50.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8F7FF5), contentColor = Color.White),
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .navigationBarsPadding().imePadding().height(58.dp)
+            ) {
+                Text(if (initial == null) "Save" else "Save changes", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            }
+        }
+        if (form.showIconPicker) {
+            IconPickerScreen(
+                currentIcon = previewIcon,
+                onBack = { form.showIconPicker = false },
+                onPickVector = { key -> form.icon = "ic:$key"; form.emojiText = ""; form.showIconPicker = false },
+                onPickEmoji = { emoji -> form.emojiText = emoji; form.icon = emoji; form.showIconPicker = false },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+
+    if (form.showCategoryPicker) {
+        HabitCategoryPickerDialog(form = form, categories = categories)
+    }
+    if (form.showTimePicker) {
+        HabitTimePickerDialog(form = form)
+    }
+    if (form.showTypeChangeConfirm) {
+        HabitTypeChangeDialog(form = form, onSave = onSave)
+    }
+    if (form.showDeleteConfirm && initial != null) {
+        HabitDeleteConfirmDialog(
+            habitName = initial.name,
+            onDismiss = { form.showDeleteConfirm = false },
+            onDelete = { onDelete(initial.id) }
+        )
+    }
+}
+
+@Composable
+private fun HabitFormHeader(isNew: Boolean, onBack: () -> Unit) {
+            Column(
+                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(top = 10.dp, bottom = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    Modifier.size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(50.dp))
+                        .background(MaterialTheme.colorScheme.outline)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
-                        modifier = Modifier
-                            .then(
-                                if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-                                else Modifier.border(1.dp, MaterialTheme.colorScheme.outline, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-                            )
-                            .clickable { icon = candidate }
-                            .semantics { contentDescription = "Icon $candidate" },
+                        modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { onBack() }.semantics { contentDescription = "Close" },
                         contentAlignment = Alignment.Center
-                    ) {
-                        HabitIconTile(candidate, color, size = 48.dp)
-                    }
+                    ) { Text("\u2715", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface) }
+                    Text(
+                        if (isNew) "New Habit" else "Edit Habit",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Spacer(Modifier.size(44.dp))
                 }
             }
-        }
+}
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeader("Colour")
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HABIT_COLORS.forEachIndexed { index, candidate ->
-                    val selected = color == candidate
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .background(Color(candidate))
-                            .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
-                            .clickable { color = candidate; hexText = String.format("#%06X", candidate and 0xFFFFFF); hexError = null }
-                            .semantics { contentDescription = HABIT_COLOR_NAMES[index] },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (selected) Text("\u2713", color = textColorFor(candidate), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+@Composable
+private fun HabitIconSection(form: HabitFormState, previewIcon: String, previewVector: ImageVector?) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(contentAlignment = Alignment.BottomEnd) {
+                        Box(
+                            modifier = Modifier.size(124.dp).clip(CircleShape).background(Color(form.color))
+                                .clickable { form.showIconPicker = true }
+                                .semantics { contentDescription = "Habit icon, tap to change" },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (previewVector != null) {
+                                Icon(previewVector, contentDescription = previewIcon, tint = textColorFor(form.color), modifier = Modifier.size(58.dp))
+                            } else {
+                                Text(previewIcon, color = textColorFor(form.color), fontSize = if (previewIcon.length > 1) 42.sp else 54.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Box(
+                            modifier = Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF3B82F6))
+                                .clickable { form.showIconPicker = true }
+                                .semantics { contentDescription = "Change icon" },
+                            contentAlignment = Alignment.Center
+                        ) { Text("\u270E", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
                     }
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = hexText,
-                    onValueChange = { hexText = it; hexError = null },
-                    label = { Text("Custom hex") },
-                    singleLine = true,
-                    isError = hexError != null,
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedButton(onClick = {
-                    val cleaned = hexText.trim().removePrefix("#")
-                    val parsed = if (cleaned.length == 6) cleaned.toIntOrNull(16) else null
-                    if (parsed == null) {
-                        hexError = "Use 6 hex digits, like #2196F3."
-                    } else {
-                        color = (0xFF000000L or parsed.toLong()).toInt()
-                        hexText = "#" + cleaned.uppercase()
+                    TextButton(onClick = { form.showIconPicker = true }) {
+                        Text("Change icon", color = Color(0xFF60A5FA), fontWeight = FontWeight.SemiBold)
                     }
-                }) { Text("Apply") }
-            }
-            hexError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeader("Habit type *")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilterChip(
-                    selected = habitType == HabitType.GOOD,
-                    onClick = { habitType = HabitType.GOOD },
-                    label = { Text("Good habit") }
-                )
-                FilterChip(
-                    selected = habitType == HabitType.BAD,
-                    onClick = { habitType = HabitType.BAD },
-                    label = { Text("Bad habit") }
-                )
-            }
-            Text(
-                if (habitType == HabitType.GOOD) "Completing it earns points; missing a scheduled day can deduct points."
-                else "Avoiding it earns points; each recorded occurrence can deduct points. Occurrences are only counted when you tap them.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (habitType == HabitType.GOOD) {
-                OutlinedTextField(
-                    value = rewardText,
-                    onValueChange = { rewardText = it; pointsError = null },
-                    label = { Text("Completion reward (points)") },
-                    supportingText = { Text("Added every time you complete it on a scheduled day. 0 is allowed.") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = missedPenaltyText,
-                    onValueChange = { missedPenaltyText = it; pointsError = null },
-                    label = { Text("Missed penalty (points, deducted)") },
-                    supportingText = { Text("Deducted once per missed scheduled day, or once per missed week for weekly habits. 0 is allowed; large values like 10000 are fine.") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else {
-                OutlinedTextField(
-                    value = avoidanceRewardText,
-                    onValueChange = { avoidanceRewardText = it; pointsError = null },
-                    label = { Text("Avoidance reward (points)") },
-                    supportingText = { Text("Earned once per eligible day (or week, for weekly habits) when you mark it avoided. Never paid twice for the same period.") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = occurrencePenaltyText,
-                    onValueChange = { occurrencePenaltyText = it; pointsError = null },
-                    label = { Text("Occurrence penalty (points, deducted)") },
-                    supportingText = { Text("Deducted when you record an occurrence. Large values like 10000 are supported.") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                SectionHeader("Penalty frequency")
-                ScheduleOptionRow(
-                    selected = penaltyFrequency == PenaltyFrequency.PER_OCCURRENCE,
-                    title = "Every occurrence",
-                    subtitle = "Deduct the penalty each time you record one",
-                    onClick = { penaltyFrequency = PenaltyFrequency.PER_OCCURRENCE }
-                )
-                ScheduleOptionRow(
-                    selected = penaltyFrequency == PenaltyFrequency.PER_DAY,
-                    title = "Once per day",
-                    subtitle = "Deduct once on the first occurrence of that day",
-                    onClick = { penaltyFrequency = PenaltyFrequency.PER_DAY }
-                )
-                ScheduleOptionRow(
-                    selected = penaltyFrequency == PenaltyFrequency.CUSTOM,
-                    title = "Custom",
-                    subtitle = "Deduct only on every Nth occurrence that day",
-                    onClick = { penaltyFrequency = PenaltyFrequency.CUSTOM }
-                )
-                if (penaltyFrequency == PenaltyFrequency.CUSTOM) {
                     OutlinedTextField(
-                        value = customEveryText,
-                        onValueChange = { customEveryText = it; pointsError = null },
-                        label = { Text("Deduct on every Nth occurrence") },
+                        value = form.emojiText,
+                        onValueChange = { form.emojiText = it },
+                        label = { Text("Custom emoji (optional)") },
+                        supportingText = { Text("Or type any emoji/symbol — this is what shows on the card.") },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent
+                        ),
+                        modifier = Modifier.fillMaxWidth(0.72f)
+                    )
+                }
+}
+
+@Composable
+private fun HabitIdentitySection(form: HabitFormState) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FormLabel("Name")
+                    RoundField(
+                        value = form.name,
+                        onValueChange = { form.name = it; if (it.isNotBlank()) form.nameError = null },
+                        placeholder = "Habit name",
+                        isError = form.nameError != null,
+                        supportingText = form.nameError,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    FormLabel("Description")
+                    RoundField(
+                        value = form.description,
+                        onValueChange = { form.description = it },
+                        placeholder = "Why it matters (optional)",
+                        singleLine = false,
+                        minLines = 2,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-            }
-            pointsError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            Text(
-                "Changing points or type later only affects future events. Past balance history is never recalculated.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+}
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeader("Schedule")
-            ScheduleOptionRow(
-                selected = scheduleType == ScheduleType.DAILY,
-                title = "Daily",
-                subtitle = "Every day",
-                onClick = { scheduleType = ScheduleType.DAILY }
-            )
-            ScheduleOptionRow(
-                selected = scheduleType == ScheduleType.WEEKDAYS,
-                title = "Selected weekdays",
-                subtitle = "Pick the days below",
-                onClick = { scheduleType = ScheduleType.WEEKDAYS }
-            )
-            if (scheduleType == ScheduleType.WEEKDAYS) {
-                val dayLabels = listOf(1 to "Mon", 2 to "Tue", 4 to "Wed", 8 to "Thu", 16 to "Fri", 32 to "Sat", 64 to "Sun")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    dayLabels.take(4).forEach { (bit, label) ->
-                        FilterChip(
-                            selected = (weekdays and bit) != 0,
-                            onClick = { weekdays = weekdays xor bit; scheduleError = null },
-                            label = { Text(label) }
-                        )
+@Composable
+private fun HabitColorSection(form: HabitFormState) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FormLabel("Color")
+                    HABIT_COLORS.chunked(6).forEach { rowColors ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            rowColors.forEach { candidate ->
+                                val selected = form.color == candidate
+                                Box(
+                                    modifier = Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+                                        .background(Color(candidate))
+                                        .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(16.dp)) else Modifier)
+                                        .clickable { form.color = candidate; form.hexText = String.format("#%06X", candidate and 0xFFFFFF); form.hexError = null }
+                                        .semantics { contentDescription = "Color ${candidate}" },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) Text("\u2713", color = textColorFor(candidate), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                                }
+                            }
+                            repeat(6 - rowColors.size) { Spacer(Modifier.weight(1f)) }
+                        }
                     }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    dayLabels.drop(4).forEach { (bit, label) ->
-                        FilterChip(
-                            selected = (weekdays and bit) != 0,
-                            onClick = { weekdays = weekdays xor bit; scheduleError = null },
-                            label = { Text(label) }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        RoundField(
+                            value = form.hexText,
+                            onValueChange = { form.hexText = it; form.hexError = null },
+                            placeholder = "Custom hex, e.g. #2196F3",
+                            isError = form.hexError != null,
+                            modifier = Modifier.weight(1f)
                         )
+                        OutlinedButton(onClick = {
+                            val cleaned = form.hexText.trim().removePrefix("#")
+                            val parsed = if (cleaned.length == 6) cleaned.toIntOrNull(16) else null
+                            if (parsed == null) {
+                                form.hexError = "Use 6 hex digits, like #2196F3."
+                            } else {
+                                form.color = (0xFF000000L or parsed.toLong()).toInt()
+                                form.hexText = "#" + cleaned.uppercase()
+                            }
+                        }) { Text("Apply") }
                     }
+                    form.hexError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 }
-                if (weekdays == 0) {
-                    Text("Pick at least one day.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            ScheduleOptionRow(
-                selected = scheduleType == ScheduleType.WEEKLY,
-                title = "Weekly frequency",
-                subtitle = "A set number of times each week",
-                onClick = { scheduleType = ScheduleType.WEEKLY }
-            )
-            if (scheduleType == ScheduleType.WEEKLY) {
-                StepperRow(
-                    label = "Times per week",
-                    value = weeklyTarget.toString(),
-                    onMinus = { weeklyTarget = (weeklyTarget - 1).coerceAtLeast(1) },
-                    onPlus = { weeklyTarget = (weeklyTarget + 1).coerceAtMost(7) },
-                    minusEnabled = weeklyTarget > 1,
-                    plusEnabled = weeklyTarget < 7
-                )
-            }
-            ScheduleOptionRow(
-                selected = scheduleType == ScheduleType.CUSTOM,
-                title = "Custom interval",
-                subtitle = "Every N days from the start date",
-                onClick = { scheduleType = ScheduleType.CUSTOM }
-            )
-            if (scheduleType == ScheduleType.CUSTOM) {
-                StepperRow(
-                    label = "Every (days)",
-                    value = customInterval.toString(),
-                    onMinus = { customInterval = (customInterval - 1).coerceAtLeast(1) },
-                    onPlus = { customInterval = (customInterval + 1).coerceAtMost(30) },
-                    minusEnabled = customInterval > 1,
-                    plusEnabled = customInterval < 30
-                )
-            }
-            val targetText = when (scheduleType) {
-                ScheduleType.DAILY -> "Target: complete on every scheduled day."
-                ScheduleType.WEEKDAYS -> "Target: complete on each selected weekday."
-                ScheduleType.WEEKLY -> "Target: $weeklyTarget completions per week."
-                ScheduleType.CUSTOM -> "Target: complete every $customInterval day${if (customInterval == 1) "" else "s"}."
-            }
-            Text(targetText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            scheduleError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        }
+}
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeader("Reminder")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Remind me", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Switch(
-                    checked = reminderEnabled,
-                    onCheckedChange = { enabled -> if (enabled) enableReminder() else reminderEnabled = false }
-                )
-            }
-            if (reminderEnabled) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("At", style = MaterialTheme.typography.bodyMedium)
-                    OutlinedButton(onClick = { showTimePicker = true }) { Text(formatMinutes(reminderMinutes)) }
-                    Text(
-                        "On scheduled days",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+@Composable
+private fun HabitTypeSection(form: HabitFormState) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FormLabel("Habit Type")
+                    SegmentedPill(
+                        options = listOf(HabitType.GOOD to "Build A Habit", HabitType.BAD to "Quit A Habit"),
+                        selected = form.habitType,
+                        onSelect = { form.habitType = it }
                     )
+                    Text(
+                        if (form.habitType == HabitType.GOOD)
+                            "Completed on scheduled days earns points. Missing a scheduled day can deduct points."
+                        else
+                            "Mark a day avoided to earn points. Record each slip yourself \u2014 points are only deducted when you record an occurrence.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (form.habitType == HabitType.GOOD) {
+                        RoundField(value = form.rewardText, onValueChange = { form.rewardText = it; form.pointsError = null }, placeholder = "Completion reward (points)", supportingText = "Added every time you complete it on a scheduled day. 0 is allowed.", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                        RoundField(value = form.missedPenaltyText, onValueChange = { form.missedPenaltyText = it; form.pointsError = null }, placeholder = "Missed penalty (points, deducted)", supportingText = "Deducted once per missed scheduled day, or once per missed week for weekly habits. 0 is allowed; large values like 10000 are fine.", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    } else {
+                        RoundField(value = form.avoidanceRewardText, onValueChange = { form.avoidanceRewardText = it; form.pointsError = null }, placeholder = "Avoidance reward (points)", supportingText = "Earned once per eligible day (or week, for weekly habits) when you mark it avoided. Never paid twice for the same period.", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                        RoundField(value = form.occurrencePenaltyText, onValueChange = { form.occurrencePenaltyText = it; form.pointsError = null }, placeholder = "Occurrence penalty (points, deducted)", supportingText = "Deducted when you record an occurrence. Large values like 10000 are supported.", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                        FormLabel("Penalty Frequency")
+                        ScheduleOptionRow(selected = form.penaltyFrequency == PenaltyFrequency.PER_OCCURRENCE, title = "Every occurrence", subtitle = "Deduct the penalty each time you record one", onClick = { form.penaltyFrequency = PenaltyFrequency.PER_OCCURRENCE })
+                        ScheduleOptionRow(selected = form.penaltyFrequency == PenaltyFrequency.PER_DAY, title = "Once per day", subtitle = "Deduct once on the first occurrence of that day", onClick = { form.penaltyFrequency = PenaltyFrequency.PER_DAY })
+                        ScheduleOptionRow(selected = form.penaltyFrequency == PenaltyFrequency.CUSTOM, title = "Custom", subtitle = "Deduct only on every Nth occurrence that day", onClick = { form.penaltyFrequency = PenaltyFrequency.CUSTOM })
+                        if (form.penaltyFrequency == PenaltyFrequency.CUSTOM) {
+                            RoundField(value = form.customEveryText, onValueChange = { form.customEveryText = it; form.pointsError = null }, placeholder = "Deduct on every Nth occurrence", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                    form.pointsError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    Text("Changing points or type later only affects future events. Past balance history is never recalculated.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            }
-            permissionMessage?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-        }
+}
 
-        Button(onClick = { save() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            Text(if (initial == null) "Create habit" else "Save changes", fontWeight = FontWeight.SemiBold)
-        }
+@Composable
+private fun HabitTrackingSection(form: HabitFormState) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FormLabel("Tracking")
+                    if (form.habitType == HabitType.BAD) {
+                        Text("Bad habits use Quit tracking: record occurrences manually, and mark a scheduled day avoided when you get through it. The app never assumes an occurrence.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        SegmentedPill(
+                            options = listOf(TrackType.YES_NO to "Yes / No", TrackType.COUNT to "Count", TrackType.MEASURE to "Measure"),
+                            selected = form.trackType,
+                            onSelect = { form.trackType = it }
+                        )
+                        Text(
+                            when (form.trackType) {
+                                TrackType.YES_NO -> "A scheduled day counts as done when you tap it."
+                                TrackType.COUNT -> "Add up to your daily target \u2014 points follow the rule you pick below."
+                                TrackType.MEASURE -> "Record a decimal amount each day and watch progress toward your target."
+                                TrackType.QUIT -> "Quit habits are tracked by recording occurrences and avoided days."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (form.trackType == TrackType.COUNT || form.trackType == TrackType.MEASURE) {
+                            RoundField(value = form.targetText, onValueChange = { form.targetText = it; form.pointsError = null }, placeholder = "Daily target", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                            RoundField(value = form.unitText, onValueChange = { form.unitText = it }, placeholder = "Unit (e.g. pages, km, hours, glasses)", modifier = Modifier.fillMaxWidth())
+                            FormLabel("Points Rule")
+                            ScheduleOptionRow(selected = form.countRule == CountMeasureRule.TARGET_ONLY, title = "Earn only at target", subtitle = "Full completion reward once, when the daily target is reached", onClick = { form.countRule = CountMeasureRule.TARGET_ONLY })
+                            ScheduleOptionRow(selected = form.countRule == CountMeasureRule.PROPORTIONAL, title = "Proportional points", subtitle = "Points grow with progress toward the target (adjustable up or down)", onClick = { form.countRule = CountMeasureRule.PROPORTIONAL })
+                            ScheduleOptionRow(selected = form.countRule == CountMeasureRule.TARGET_PLUS_PENALTY, title = "Target + missed penalty", subtitle = "Reward at target; the missed penalty applies if the target is missed", onClick = { form.countRule = CountMeasureRule.TARGET_PLUS_PENALTY })
+                        }
+                    }
+                }
+}
 
-        if (initial != null) {
-            OutlinedButton(
-                onClick = { showDeleteConfirm = true },
-                modifier = Modifier.fillMaxWidth().height(52.dp)
-            ) {
-                Text("Delete habit", color = MaterialTheme.colorScheme.error)
-            }
-            Text(
-                "Saving edits keeps the habit's history. Deleting removes the habit and all of its completions.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(modifier = Modifier.height(24.dp))
-    }
+@Composable
+private fun HabitScheduleSection(form: HabitFormState) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FormLabel("Schedule")
+                    ScheduleOptionRow(selected = form.scheduleType == ScheduleType.DAILY, title = "Daily", subtitle = "Every day", onClick = { form.scheduleType = ScheduleType.DAILY })
+                    ScheduleOptionRow(selected = form.scheduleType == ScheduleType.WEEKDAYS, title = "Selected weekdays", subtitle = "Pick the days below", onClick = { form.scheduleType = ScheduleType.WEEKDAYS })
+                    if (form.scheduleType == ScheduleType.WEEKDAYS) {
+                        val dayLabels = listOf(1 to "Mon", 2 to "Tue", 4 to "Wed", 8 to "Thu", 16 to "Fri", 32 to "Sat", 64 to "Sun")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            dayLabels.take(4).forEach { (bit, label) ->
+                                FilterChip(selected = (form.weekdays and bit) != 0, onClick = { form.weekdays = form.weekdays xor bit; form.scheduleError = null }, label = { Text(label) })
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            dayLabels.drop(4).forEach { (bit, label) ->
+                                FilterChip(selected = (form.weekdays and bit) != 0, onClick = { form.weekdays = form.weekdays xor bit; form.scheduleError = null }, label = { Text(label) })
+                            }
+                        }
+                        if (form.weekdays == 0) Text("Pick at least one day.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    ScheduleOptionRow(selected = form.scheduleType == ScheduleType.WEEKLY, title = "Weekly frequency", subtitle = "A set number of times each week", onClick = { form.scheduleType = ScheduleType.WEEKLY })
+                    if (form.scheduleType == ScheduleType.WEEKLY) {
+                        StepperRow(label = "Times per week", value = form.weeklyTarget.toString(), onMinus = { form.weeklyTarget = (form.weeklyTarget - 1).coerceAtLeast(1) }, onPlus = { form.weeklyTarget = (form.weeklyTarget + 1).coerceAtMost(7) }, minusEnabled = form.weeklyTarget > 1, plusEnabled = form.weeklyTarget < 7)
+                    }
+                    ScheduleOptionRow(selected = form.scheduleType == ScheduleType.CUSTOM, title = "Custom interval", subtitle = "Every N days from the start date", onClick = { form.scheduleType = ScheduleType.CUSTOM })
+                    if (form.scheduleType == ScheduleType.CUSTOM) {
+                        StepperRow(label = "Every (days)", value = form.customInterval.toString(), onMinus = { form.customInterval = (form.customInterval - 1).coerceAtLeast(1) }, onPlus = { form.customInterval = (form.customInterval + 1).coerceAtMost(30) }, minusEnabled = form.customInterval > 1, plusEnabled = form.customInterval < 30)
+                    }
+                    ScheduleOptionRow(selected = form.scheduleType == ScheduleType.MONTHLY, title = "Monthly", subtitle = "Once a month on a chosen day", onClick = { form.scheduleType = ScheduleType.MONTHLY })
+                    if (form.scheduleType == ScheduleType.MONTHLY) {
+                        StepperRow(label = "Day of month", value = form.monthlyDay.toString(), onMinus = { form.monthlyDay = (form.monthlyDay - 1).coerceAtLeast(1) }, onPlus = { form.monthlyDay = (form.monthlyDay + 1).coerceAtMost(28) }, minusEnabled = form.monthlyDay > 1, plusEnabled = form.monthlyDay < 28)
+                    }
+                    RoundField(value = form.startText, onValueChange = { form.startText = it; form.scheduleError = null }, placeholder = "Start date (optional, yyyy-MM-dd)", modifier = Modifier.fillMaxWidth())
+                    RoundField(value = form.endText, onValueChange = { form.endText = it; form.scheduleError = null }, placeholder = "End date (optional, blank = no end)", modifier = Modifier.fillMaxWidth())
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Paused (rest period \u2014 no missed penalties, streaks preserved)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Switch(checked = form.paused, onCheckedChange = { form.paused = it })
+                    }
+                    Text("You can also skip a single scheduled day from Calendar or the habit detail \u2014 skipped days are not missed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val scheduleSummaryText = when (form.scheduleType) {
+                        ScheduleType.DAILY -> "Target: complete on every scheduled day."
+                        ScheduleType.WEEKDAYS -> "Target: complete on each selected weekday."
+                        ScheduleType.WEEKLY -> "Target: ${form.weeklyTarget} completions per week."
+                        ScheduleType.CUSTOM -> "Target: complete every ${form.customInterval} day${if (form.customInterval == 1) "" else "s"}."
+                        ScheduleType.MONTHLY -> "Target: complete on day ${form.monthlyDay} of each month."
+                    }
+                    Text(scheduleSummaryText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    form.scheduleError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                }
+}
 
-    if (showTimePicker) {
+@Composable
+private fun HabitReminderSection(form: HabitFormState, reminderSummary: String, onEnableReminder: () -> Unit) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FormLabel("Reminder")
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { form.showReminderControls = !form.showReminderControls }
+                            .padding(horizontal = 18.dp, vertical = 16.dp)
+                            .semantics { contentDescription = "Reminder $reminderSummary" },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(reminderSummary, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text("\u203A", fontSize = 24.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (form.showReminderControls) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Remind me", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            Switch(checked = form.reminderEnabled, onCheckedChange = { enabled -> if (enabled) onEnableReminder() else form.reminderEnabled = false })
+                        }
+                        if (form.reminderEnabled) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("At", style = MaterialTheme.typography.bodyMedium)
+                                OutlinedButton(onClick = { form.showTimePicker = true }) { Text(formatMinutes(form.reminderMinutes)) }
+                                Text("On scheduled days", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        form.permissionMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+}
+
+@Composable
+private fun HabitCategorySection(form: HabitFormState, selectedCategoryName: String) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FormLabel("Categories")
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { form.showCategoryPicker = true }
+                            .padding(horizontal = 18.dp, vertical = 16.dp)
+                            .semantics { contentDescription = "Category $selectedCategoryName" },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(selectedCategoryName, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text("\u203A", fontSize = 24.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text("Manage categories from the Habits tab.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+}
+
+@Composable
+private fun HabitDeleteSection(form: HabitFormState) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { form.showDeleteConfirm = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                            Text("Delete habit", color = MaterialTheme.colorScheme.error)
+                        }
+                        Text("Saving edits keeps the habit's history. Deleting removes the habit and all of its completions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+}
+
+@Composable
+private fun HabitCategoryPickerDialog(form: HabitFormState, categories: List<CategoryEntity>) {
+        AlertDialog(
+            onDismissRequest = { form.showCategoryPicker = false },
+            title = { Text("Category") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (categories.isEmpty()) {
+                        Text("No categories yet. Create one from the Habits tab, then pick it here.", style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { form.categoryId = 0L; form.showCategoryPicker = false }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = form.categoryId == 0L, onClick = { form.categoryId = 0L; form.showCategoryPicker = false })
+                            Text("None", modifier = Modifier.padding(start = 8.dp))
+                        }
+                        categories.forEach { cat ->
+                            Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { form.categoryId = cat.id; form.showCategoryPicker = false }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = form.categoryId == cat.id, onClick = { form.categoryId = cat.id; form.showCategoryPicker = false })
+                                Text(cat.name, modifier = Modifier.padding(start = 8.dp))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { form.showCategoryPicker = false }) { Text("Close") } }
+        )
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun HabitTimePickerDialog(form: HabitFormState) {
         val pickerState = rememberTimePickerState(
-            initialHour = (reminderMinutes / 60) % 24,
-            initialMinute = reminderMinutes % 60,
+            initialHour = (form.reminderMinutes / 60) % 24,
+            initialMinute = form.reminderMinutes % 60,
             is24Hour = false
         )
-        Dialog(onDismissRequest = { showTimePicker = false }) {
+        Dialog(onDismissRequest = { form.showTimePicker = false }) {
             Card(shape = MaterialTheme.shapes.large) {
                 Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     TimePicker(state = pickerState)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { showTimePicker = false }) { Text("Cancel") }
+                        TextButton(onClick = { form.showTimePicker = false }) { Text("Cancel") }
                         TextButton(onClick = {
-                            reminderMinutes = pickerState.hour * 60 + pickerState.minute
-                            showTimePicker = false
+                            form.reminderMinutes = pickerState.hour * 60 + pickerState.minute
+                            form.showTimePicker = false
                         }) { Text("OK") }
                     }
                 }
             }
         }
-    }
+}
 
-    if (showTypeChangeConfirm) {
+@Composable
+private fun HabitTypeChangeDialog(form: HabitFormState, onSave: (HabitEntity) -> Unit) {
         AlertDialog(
-            onDismissRequest = { showTypeChangeConfirm = false; pendingDraft = null },
+            onDismissRequest = { form.showTypeChangeConfirm = false; form.pendingDraft = null },
             title = { Text("Change habit type?") },
-            text = { Text("This habit will become a ${if (habitType == HabitType.BAD) "bad" else "good"} habit from now on. Past completions and balance history stay exactly as they are — new points only apply to future events.") },
+            text = { Text("This habit will become a ${if (form.habitType == HabitType.BAD) "bad" else "good"} habit from now on. Past completions and balance history stay exactly as they are — new points only apply to future events.") },
             confirmButton = {
                 TextButton(onClick = {
-                    showTypeChangeConfirm = false
-                    pendingDraft?.let { onSave(it) }
-                    pendingDraft = null
+                    form.showTypeChangeConfirm = false
+                    form.pendingDraft?.let { onSave(it) }
+                    form.pendingDraft = null
                 }) { Text("Change type & save") }
             },
             dismissButton = {
-                TextButton(onClick = { showTypeChangeConfirm = false; pendingDraft = null }) { Text("Cancel") }
+                TextButton(onClick = { form.showTypeChangeConfirm = false; form.pendingDraft = null }) { Text("Cancel") }
             }
         )
-    }
+}
 
-    if (showDeleteConfirm && initial != null) {
+@Composable
+private fun HabitDeleteConfirmDialog(habitName: String, onDismiss: () -> Unit, onDelete: () -> Unit) {
         AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete ${initial.name}?") },
+            onDismissRequest = { onDismiss() },
+            title = { Text("Delete ${habitName}?") },
             text = { Text("This permanently deletes the habit and its history.") },
             confirmButton = {
-                TextButton(onClick = { showDeleteConfirm = false; onDelete(initial.id) }) {
+                TextButton(onClick = { onDismiss(); onDelete() }) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+                TextButton(onClick = { onDismiss() }) { Text("Cancel") }
             }
         )
-    }
 }
+
 
 @Composable
 private fun ScheduleOptionRow(
@@ -609,5 +784,87 @@ private fun StepperRow(
         OutlinedButton(onClick = onMinus, enabled = minusEnabled) { Text("\u2212") }
         Text(value, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
         OutlinedButton(onClick = onPlus, enabled = plusEnabled) { Text("+") }
+    }
+}
+
+
+@Composable
+private fun FormLabel(text: String) {
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 2.dp)
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RoundField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    isError: Boolean = false,
+    supportingText: String? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = { Text(placeholder, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        singleLine = singleLine,
+        minLines = minLines,
+        isError = isError,
+        supportingText = supportingText?.let { { Text(it) } },
+        keyboardOptions = keyboardOptions,
+        shape = RoundedCornerShape(18.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            focusedBorderColor = Color.Transparent,
+            unfocusedBorderColor = Color.Transparent,
+            errorBorderColor = MaterialTheme.colorScheme.error
+        ),
+        textStyle = MaterialTheme.typography.bodyMedium,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun <T> SegmentedPill(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(50.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        options.forEach { (value, label) ->
+            val isSelected = selected == value
+            val bg by animateColorAsState(
+                targetValue = if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant,
+                label = "segmented"
+            )
+            Box(
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(50.dp)).background(bg)
+                    .clickable { onSelect(value) }
+                    .padding(vertical = 12.dp, horizontal = 6.dp)
+                    .semantics { contentDescription = label },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    label,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
     }
 }

@@ -5,7 +5,11 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-enum class ScheduleType { DAILY, WEEKDAYS, WEEKLY, CUSTOM }
+enum class ScheduleType { DAILY, WEEKDAYS, WEEKLY, CUSTOM, MONTHLY }
+
+enum class TrackType { YES_NO, COUNT, MEASURE, QUIT }
+
+enum class CountMeasureRule { TARGET_ONLY, PROPORTIONAL, TARGET_PLUS_PENALTY }
 
 enum class HabitType { GOOD, BAD }
 
@@ -42,7 +46,18 @@ data class HabitEntity(
     val occurrencePenalty: Long = 0,
     val penaltyFrequency: String = PenaltyFrequency.PER_OCCURRENCE.name,
     val customPenaltyEvery: Long = 1,
-    val scoringStartEpochDay: Long = 0
+    val scoringStartEpochDay: Long = 0,
+    // V3 fields (defaults preserve V1/V2 semantics on migration)
+    val trackType: String = TrackType.YES_NO.name,
+    val targetValue: Double = 1.0,
+    val unit: String = "",
+    val countRule: String = CountMeasureRule.TARGET_ONLY.name,
+    val categoryId: Long = 0,
+    val archived: Boolean = false,
+    val paused: Boolean = false,
+    val startEpochDay: Long = 0,
+    val endEpochDay: Long = 0,
+    val monthlyDay: Int = 1
 ) {
     fun schedule(): ScheduleType = runCatching { ScheduleType.valueOf(scheduleType) }.getOrDefault(ScheduleType.DAILY)
     fun type(): HabitType = runCatching { HabitType.valueOf(habitType) }.getOrDefault(HabitType.GOOD)
@@ -50,6 +65,9 @@ data class HabitEntity(
         runCatching { PenaltyFrequency.valueOf(penaltyFrequency) }.getOrDefault(PenaltyFrequency.PER_OCCURRENCE)
     fun isGood(): Boolean = type() == HabitType.GOOD
     fun isBad(): Boolean = type() == HabitType.BAD
+    fun track(): TrackType = runCatching { TrackType.valueOf(trackType) }.getOrDefault(if (isBad()) TrackType.QUIT else TrackType.YES_NO)
+    fun countRuleEnum(): CountMeasureRule = runCatching { CountMeasureRule.valueOf(countRule) }.getOrDefault(CountMeasureRule.TARGET_ONLY)
+    fun isQuantified(): Boolean = track() == TrackType.COUNT || track() == TrackType.MEASURE
 }
 
 @Entity(
@@ -66,8 +84,12 @@ data class CompletionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val habitId: Long,
     val epochDay: Long,
-    val completedAt: Long = System.currentTimeMillis()
-)
+    val completedAt: Long = System.currentTimeMillis(),
+    val value: Double = 0.0,
+    val status: String = "DONE"
+) {
+    fun isSkipped(): Boolean = status == "SKIPPED"
+}
 
 @Entity(
     tableName = "habit_events",
@@ -120,4 +142,20 @@ data class BalanceSettingsEntity(
     val lastProcessedTimestamp: Long = 0,
     val nextChargeTimestamp: Long = 0,
     val processingStartEpochDay: Long = 0
+)
+
+
+@Entity(tableName = "categories")
+data class CategoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val color: Int = 0xFF2196F3.toInt(),
+    val sortOrder: Int = 0
+)
+
+@Entity(tableName = "day_notes")
+data class DayNoteEntity(
+    @PrimaryKey val epochDay: Long,
+    val note: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
 )

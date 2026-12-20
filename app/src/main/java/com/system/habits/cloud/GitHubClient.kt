@@ -35,7 +35,7 @@ class GitHubClient(
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-            setRequestProperty("User-Agent", "System-Android")
+            setRequestProperty("User-Agent", "LevelUp-Android")
             if (body != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
@@ -79,7 +79,7 @@ class GitHubClient(
             put("name", name)
             put("private", true)
             put("auto_init", false)
-            put("description", "Encrypted System app backups (private)")
+            put("description", "Encrypted LevelUp app backups (private)")
         }
         val r = request("POST", "/user/repos", body)
         if (r.status !in 200..299) throw GitHubException(r.status, errorMessage(r.body))

@@ -10,15 +10,17 @@ data class FullSnapshot(
     val events: List<HabitEventEntity> = emptyList(),
     val transactions: List<BalanceTransactionEntity> = emptyList(),
     val balanceSettings: BalanceSettingsEntity? = null,
-    val prefs: AppPrefs? = null
+    val prefs: AppPrefs? = null,
+    val categories: List<CategoryEntity> = emptyList(),
+    val notes: List<DayNoteEntity> = emptyList()
 )
 
 object Backup {
-    const val CURRENT_VERSION = 2
+    const val CURRENT_VERSION = 3
 
     fun exportJson(snapshot: FullSnapshot): String {
         val root = JSONObject()
-        root.put("app", "System")
+        root.put("app", "LevelUp")
         root.put("version", CURRENT_VERSION)
         root.put("exportedAt", System.currentTimeMillis())
         val habitsArr = JSONArray()
@@ -45,6 +47,16 @@ object Backup {
             o.put("penaltyFrequency", h.penaltyFrequency)
             o.put("customPenaltyEvery", h.customPenaltyEvery)
             o.put("scoringStartEpochDay", h.scoringStartEpochDay)
+            o.put("trackType", h.trackType)
+            o.put("targetValue", h.targetValue)
+            o.put("unit", h.unit)
+            o.put("countRule", h.countRule)
+            o.put("categoryId", h.categoryId)
+            o.put("archived", h.archived)
+            o.put("paused", h.paused)
+            o.put("startEpochDay", h.startEpochDay)
+            o.put("endEpochDay", h.endEpochDay)
+            o.put("monthlyDay", h.monthlyDay)
             habitsArr.put(o)
         }
         root.put("habits", habitsArr)
@@ -54,6 +66,8 @@ object Backup {
             o.put("habitId", c.habitId)
             o.put("epochDay", c.epochDay)
             o.put("completedAt", c.completedAt)
+            o.put("value", c.value)
+            o.put("status", c.status)
             compArr.put(o)
         }
         root.put("completions", compArr)
@@ -95,6 +109,20 @@ object Backup {
             s.put("processingStartEpochDay", settings.processingStartEpochDay)
             root.put("balanceSettings", s)
         }
+        val catArr = JSONArray()
+        snapshot.categories.forEach { c ->
+            val o = JSONObject()
+            o.put("id", c.id); o.put("name", c.name); o.put("color", c.color.toLong()); o.put("sortOrder", c.sortOrder)
+            catArr.put(o)
+        }
+        root.put("categories", catArr)
+        val noteArr = JSONArray()
+        snapshot.notes.forEach { n ->
+            val o = JSONObject()
+            o.put("epochDay", n.epochDay); o.put("note", n.note); o.put("updatedAt", n.updatedAt)
+            noteArr.put(o)
+        }
+        root.put("notes", noteArr)
         snapshot.prefs?.let { p ->
             val po = JSONObject()
             po.put("themeMode", p.themeMode.name)
@@ -106,6 +134,12 @@ object Backup {
             po.put("backupWifiOnly", p.backupWifiOnly)
             po.put("backupAutoRetry", p.backupAutoRetry)
             po.put("backupRepo", p.backupRepo)
+            po.put("dashboardLayout", p.dashboardLayout.name)
+            po.put("dashboardOrder", p.dashboardOrder)
+            po.put("showTodayCard", p.showTodayCard)
+            po.put("showBalanceCard", p.showBalanceCard)
+            po.put("showProgressCard", p.showProgressCard)
+            po.put("graceDays", p.graceDays)
             // Secrets (GitHub token, recovery passphrase) are never exported.
             root.put("prefs", po)
         }
@@ -118,7 +152,7 @@ object Backup {
     fun importJson(text: String): FullSnapshot {
         val root = JSONObject(text)
         val app = root.optString("app", "")
-        if (app.isNotEmpty() && app != "System") throw IllegalArgumentException("Not a System backup")
+        if (app.isNotEmpty() && app != "System" && app != "LevelUp") throw IllegalArgumentException("Not a System backup")
         val version = root.optInt("version", 1)
         if (version < 1 || version > CURRENT_VERSION) throw IllegalArgumentException("Unsupported backup version $version")
         val todayEpoch = LocalDate.now().toEpochDay()
@@ -154,7 +188,17 @@ object Backup {
                         PenaltyFrequency.valueOf(o.optString("penaltyFrequency", PenaltyFrequency.PER_OCCURRENCE.name))
                     }.getOrDefault(PenaltyFrequency.PER_OCCURRENCE).name,
                     customPenaltyEvery = o.optLong("customPenaltyEvery", 1).coerceAtLeast(1),
-                    scoringStartEpochDay = if (scoringStart > 0) scoringStart else todayEpoch
+                    scoringStartEpochDay = if (scoringStart > 0) scoringStart else todayEpoch,
+                    trackType = runCatching { TrackType.valueOf(o.optString("trackType", if (typeRaw == HabitType.BAD.name) TrackType.QUIT.name else TrackType.YES_NO.name)) }.getOrDefault(TrackType.YES_NO).name,
+                    targetValue = o.optDouble("targetValue", 1.0).takeIf { it > 0 } ?: 1.0,
+                    unit = o.optString("unit", ""),
+                    countRule = runCatching { CountMeasureRule.valueOf(o.optString("countRule", CountMeasureRule.TARGET_ONLY.name)) }.getOrDefault(CountMeasureRule.TARGET_ONLY).name,
+                    categoryId = o.optLong("categoryId", 0),
+                    archived = o.optBoolean("archived", false),
+                    paused = o.optBoolean("paused", false),
+                    startEpochDay = o.optLong("startEpochDay", 0),
+                    endEpochDay = o.optLong("endEpochDay", 0),
+                    monthlyDay = o.optInt("monthlyDay", 1).coerceIn(1, 28)
                 )
             )
         }
@@ -167,7 +211,9 @@ object Backup {
                     CompletionEntity(
                         habitId = o.optLong("habitId", 0),
                         epochDay = o.optLong("epochDay", 0),
-                        completedAt = o.optLong("completedAt", System.currentTimeMillis())
+                        completedAt = o.optLong("completedAt", System.currentTimeMillis()),
+                        value = o.optDouble("value", 0.0),
+                        status = o.optString("status", "DONE")
                     )
                 )
             }
@@ -245,10 +291,34 @@ object Backup {
                 backupEnabled = pObj.optBoolean("backupEnabled", true),
                 backupWifiOnly = pObj.optBoolean("backupWifiOnly", false),
                 backupAutoRetry = pObj.optBoolean("backupAutoRetry", true),
-                backupRepo = pObj.optString("backupRepo", "system-backups").ifBlank { "system-backups" }
+                backupRepo = pObj.optString("backupRepo", "system-backups").ifBlank { "system-backups" },
+                dashboardLayout = runCatching { DashboardLayout.valueOf(pObj.optString("dashboardLayout", "CLASSIC")) }.getOrDefault(DashboardLayout.CLASSIC),
+                dashboardOrder = pObj.optString("dashboardOrder", "today,balance,progress"),
+                showTodayCard = pObj.optBoolean("showTodayCard", true),
+                showBalanceCard = pObj.optBoolean("showBalanceCard", true),
+                showProgressCard = pObj.optBoolean("showProgressCard", true),
+                graceDays = pObj.optInt("graceDays", 0).coerceIn(0, 30)
             )
         }
-        return FullSnapshot(habits, completions, events, transactions, settings, prefs)
+        val categories = mutableListOf<CategoryEntity>()
+        val catArr = root.optJSONArray("categories")
+        if (catArr != null) {
+            for (i in 0 until catArr.length()) {
+                val o = catArr.getJSONObject(i)
+                val cname = o.optString("name").trim()
+                if (cname.isEmpty()) continue
+                categories.add(CategoryEntity(id = o.optLong("id", 0), name = cname, color = o.optLong("color", 0xFF2196F3.toLong()).toInt(), sortOrder = o.optInt("sortOrder", i)))
+            }
+        }
+        val notes = mutableListOf<DayNoteEntity>()
+        val noteArr = root.optJSONArray("notes")
+        if (noteArr != null) {
+            for (i in 0 until noteArr.length()) {
+                val o = noteArr.getJSONObject(i)
+                notes.add(DayNoteEntity(epochDay = o.optLong("epochDay", 0), note = o.optString("note"), updatedAt = o.optLong("updatedAt", System.currentTimeMillis())))
+            }
+        }
+        return FullSnapshot(habits, completions, events, transactions, settings, prefs, categories, notes)
     }
 
     private fun eventArrItem(arr: JSONArray, index: Int): JSONObject = arr.getJSONObject(index)

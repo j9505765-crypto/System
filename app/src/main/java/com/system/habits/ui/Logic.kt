@@ -34,28 +34,55 @@ fun weekdayBit(date: LocalDate): Int = when (date.dayOfWeek) {
     DayOfWeek.SUNDAY -> 64
 }
 
-fun isScheduledOn(habit: HabitEntity, date: LocalDate): Boolean = when (habit.schedule()) {
-    ScheduleType.DAILY -> true
-    ScheduleType.WEEKDAYS -> (habit.weekdaysMask and weekdayBit(date)) != 0
-    ScheduleType.WEEKLY -> true
-    ScheduleType.CUSTOM -> {
-        val created = java.time.Instant.ofEpochMilli(habit.createdAt)
-            .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-        val diff = date.toEpochDay() - created.toEpochDay()
-        diff >= 0 && diff % habit.customIntervalDays.coerceAtLeast(1).toLong() == 0L
+fun effectiveStart(habit: HabitEntity): LocalDate {
+    val created = createdDate(habit)
+    val custom = if (habit.startEpochDay > 0) LocalDate.ofEpochDay(habit.startEpochDay) else created
+    return maxOf(created, custom)
+}
+
+fun isScheduledOn(habit: HabitEntity, date: LocalDate, skipped: Set<Long> = emptySet()): Boolean {
+    if (habit.paused || habit.archived) return false
+    if (skipped.contains(date.toEpochDay())) return false
+    if (date.isBefore(effectiveStart(habit))) return false
+    if (habit.endEpochDay > 0 && date.isAfter(LocalDate.ofEpochDay(habit.endEpochDay))) return false
+    return when (habit.schedule()) {
+        ScheduleType.DAILY -> true
+        ScheduleType.WEEKDAYS -> (habit.weekdaysMask and weekdayBit(date)) != 0
+        ScheduleType.WEEKLY -> true
+        ScheduleType.MONTHLY -> date.dayOfMonth == habit.monthlyDay.coerceIn(1, 28)
+        ScheduleType.CUSTOM -> {
+            val created = effectiveStart(habit)
+            val diff = date.toEpochDay() - created.toEpochDay()
+            diff >= 0 && diff % habit.customIntervalDays.coerceAtLeast(1).toLong() == 0L
+        }
     }
 }
+
+/** Value-aware: for Count/Measure a day only counts as done when the target is met. */
+fun isValueDone(habit: HabitEntity, value: Double): Boolean =
+    if (habit.isQuantified()) value >= habit.targetValue && habit.targetValue > 0 else true
+
+fun progressFraction(habit: HabitEntity, value: Double): Float {
+    if (!habit.isQuantified()) return if (value > 0) 1f else 0f
+    val target = habit.targetValue.takeIf { it > 0 } ?: return 0f
+    return (value / target).toFloat().coerceIn(0f, 1f)
+}
+
+fun formatValue(v: Double): String =
+    if (v == v.toLong().toDouble()) v.toLong().toString() else String.format("%.1f", v).trimEnd('0').trimEnd('.')
+
+fun streakMilestones(best: Int): List<Int> = listOf(3, 7, 14, 30, 60, 100, 180, 365).filter { best >= it }
 
 fun createdDate(habit: HabitEntity): LocalDate =
     java.time.Instant.ofEpochMilli(habit.createdAt)
         .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
 
-fun scheduledDays(habit: HabitEntity, from: LocalDate, to: LocalDate): List<LocalDate> {
+fun scheduledDays(habit: HabitEntity, from: LocalDate, to: LocalDate, skipped: Set<Long> = emptySet()): List<LocalDate> {
     if (to.isBefore(from)) return emptyList()
     var d = from
     val out = mutableListOf<LocalDate>()
     while (!d.isAfter(to)) {
-        if (isScheduledOn(habit, d)) out.add(d)
+        if (isScheduledOn(habit, d, skipped)) out.add(d)
         d = d.plusDays(1)
     }
     return out
@@ -84,7 +111,7 @@ fun periodTarget(habit: HabitEntity, from: LocalDate, to: LocalDate): Int = when
 
 data class Streaks(val current: Int, val best: Int)
 
-fun computeStreaks(habit: HabitEntity, completed: Set<LocalDate>, today: LocalDate): Streaks {
+fun computeStreaks(habit: HabitEntity, completed: Set<LocalDate>, today: LocalDate, skipped: Set<Long> = emptySet()): Streaks {
     if (habit.schedule() == ScheduleType.WEEKLY) {
         val target = habit.weeklyTarget.coerceIn(1, 7)
         var weekStart = weekRange(createdDate(habit)).first
@@ -107,7 +134,7 @@ fun computeStreaks(habit: HabitEntity, completed: Set<LocalDate>, today: LocalDa
         val current = if (thisWeekCount >= target) run else runBeforeCurrentWeek
         return Streaks(current, best)
     }
-    val days = scheduledDays(habit, createdDate(habit), today)
+    val days = scheduledDays(habit, effectiveStart(habit), today, skipped)
     var best = 0
     var run = 0
     var current = 0
@@ -133,8 +160,8 @@ fun computeStreaks(habit: HabitEntity, completed: Set<LocalDate>, today: LocalDa
     return Streaks(current, best)
 }
 
-fun completionPercent(habit: HabitEntity, completed: Set<LocalDate>, today: LocalDate): Int {
-    val days = scheduledDays(habit, createdDate(habit), today)
+fun completionPercent(habit: HabitEntity, completed: Set<LocalDate>, today: LocalDate, skipped: Set<Long> = emptySet()): Int {
+    val days = scheduledDays(habit, effectiveStart(habit), today, skipped)
     if (days.isEmpty()) return 0
     val done = days.count { completed.contains(it) }
     return ((done * 100.0) / days.size).roundToInt()
@@ -157,6 +184,7 @@ fun scheduleSummary(habit: HabitEntity): String = when (habit.schedule()) {
     }
     ScheduleType.WEEKLY -> "${habit.weeklyTarget.coerceIn(1, 7)}x per week"
     ScheduleType.CUSTOM -> "Every ${habit.customIntervalDays.coerceAtLeast(1)} day${if (habit.customIntervalDays == 1) "" else "s"}"
+    ScheduleType.MONTHLY -> "Monthly on day ${habit.monthlyDay.coerceIn(1, 28)}"
 }
 
 fun weekdayBitFor(day: DayOfWeek): Int = when (day) {
@@ -249,4 +277,11 @@ fun dayPercent(
     }
     if (scheduled == 0) return 0
     return ((done * 100.0) / scheduled).roundToInt()
+}
+
+fun trackSummary(habit: HabitEntity): String = when (habit.track()) {
+    com.system.habits.data.TrackType.YES_NO -> "Yes/No"
+    com.system.habits.data.TrackType.COUNT -> "Count · target ${formatValue(habit.targetValue)}${if (habit.unit.isNotBlank()) " ${habit.unit}" else ""}"
+    com.system.habits.data.TrackType.MEASURE -> "Measure · target ${formatValue(habit.targetValue)}${if (habit.unit.isNotBlank()) " ${habit.unit}" else ""}"
+    com.system.habits.data.TrackType.QUIT -> "Quit / Bad habit"
 }

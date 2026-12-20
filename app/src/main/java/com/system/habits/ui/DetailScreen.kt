@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -58,12 +59,22 @@ fun DetailScreen(
     transactionsForHabit: List<com.system.habits.data.BalanceTransactionEntity> = emptyList(),
     occurrencesToday: Int = 0,
     onRecordOccurrence: (Long) -> Unit = {},
-    onUndoOccurrence: (Long) -> Unit = {}
+    onUndoOccurrence: (Long) -> Unit = {},
+    valuesByDate: Map<LocalDate, Double> = emptyMap(),
+    skippedDays: Set<LocalDate> = emptySet(),
+    categoryName: String = "",
+    onSetValue: (Long, LocalDate, Double) -> Unit = { _, _, _ -> },
+    onSetSkipped: (Long, LocalDate, Boolean) -> Unit = { _, _, _ -> },
+    onToggleArchive: (Long, Boolean) -> Unit = { _, _ -> },
+    onTogglePaused: (Long, Boolean) -> Unit = { _, _ -> }
 ) {
     val today = remember { LocalDate.now() }
     var month by remember(habit.id) { mutableStateOf(YearMonth.now()) }
     var menuOpen by remember(habit.id) { mutableStateOf(false) }
     var showDeleteConfirm by remember(habit.id) { mutableStateOf(false) }
+    var selectedDate by remember(habit.id) { mutableStateOf(today) }
+    var valueDraft by remember(habit.id, selectedDate) { mutableStateOf("") }
+    var showYear by remember(habit.id) { mutableStateOf(false) }
 
     val streaks = computeStreaks(habit, completed, today)
     val percent = completionPercent(habit, completed, today)
@@ -97,6 +108,10 @@ fun DetailScreen(
                 if (habit.description.isNotBlank()) {
                     Text(habit.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                Text(
+                    listOfNotNull(trackSummary(habit), categoryName.takeIf { it.isNotBlank() }, "Paused".takeIf { habit.paused }, "Archived".takeIf { habit.archived }).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             Box {
                 IconButton(onClick = { menuOpen = true }, modifier = Modifier.semantics { contentDescription = "More options" }) {
@@ -104,6 +119,8 @@ fun DetailScreen(
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("Edit habit") }, onClick = { menuOpen = false; onEdit(habit.id) })
+                    DropdownMenuItem(text = { Text(if (habit.archived) "Restore habit" else "Archive habit") }, onClick = { menuOpen = false; onToggleArchive(habit.id, !habit.archived) })
+                    DropdownMenuItem(text = { Text(if (habit.paused) "Resume habit" else "Pause habit") }, onClick = { menuOpen = false; onTogglePaused(habit.id, !habit.paused) })
                     DropdownMenuItem(
                         text = { Text("Delete habit", color = MaterialTheme.colorScheme.error) },
                         onClick = { menuOpen = false; showDeleteConfirm = true }
@@ -265,6 +282,78 @@ fun DetailScreen(
             }
         }
 
+
+        Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Year history", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { showYear = !showYear }) { Text(if (showYear) "Hide year" else "Show year") }
+                }
+                if (showYear) {
+                    Text("Last 52 weeks · tap a day to edit it below", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(modifier = Modifier.horizontalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            val end = today
+                            val start = end.minusDays(363)
+                            val startMonday = start.minusDays((start.dayOfWeek.value - 1).toLong())
+                            for (w in 0 until 52) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    for (d in 0 until 7) {
+                                        val date = startMonday.plusDays((w * 7 + d).toLong())
+                                        if (date.isAfter(today)) { Box(modifier = Modifier.size(11.dp)); continue }
+                                        val done = completed.contains(date)
+                                        val skipped = skippedDays.contains(date)
+                                        val frac = if (habit.isQuantified()) progressFraction(habit, valuesByDate[date] ?: 0.0) else if (done) 1f else 0f
+                                        val bg = when {
+                                            skipped -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                            done -> Color(habit.color)
+                                            frac > 0f -> Color(habit.color).copy(alpha = 0.25f + 0.55f * frac)
+                                            isScheduledOn(habit, date, skippedDays.map { it.toEpochDay() }.toSet()) -> MaterialTheme.colorScheme.surfaceVariant
+                                            else -> Color.Transparent
+                                        }
+                                        Box(
+                                            modifier = Modifier.size(11.dp).clip(RoundedCornerShape(2.dp)).background(bg)
+                                                .then(if (date == selectedDate) Modifier.border(1.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(2.dp)) else Modifier)
+                                                .clickable { selectedDate = date; valueDraft = "" }
+                                                .semantics { contentDescription = "$date ${if (skipped) "skipped" else if (done) "done" else if (frac > 0f) "partial" else "missed"}" }
+                                        )
+                                    }
+                                }
+                            }
+                    }
+                }
+                Text("Selected: $selectedDate", style = MaterialTheme.typography.labelMedium)
+                val selDone = completed.contains(selectedDate)
+                val selSkipped = skippedDays.contains(selectedDate)
+                val selValue = valuesByDate[selectedDate] ?: 0.0
+                Text(
+                    when { selSkipped -> "Skipped this day (does not break streaks or earn a missed penalty)"; selDone && habit.isQuantified() -> "${formatValue(selValue)}${if (habit.unit.isNotBlank()) " " + habit.unit else ""} — target met"; selDone -> "Done"; habit.isQuantified() -> "${formatValue(selValue)}${if (habit.unit.isNotBlank()) " " + habit.unit else ""} — target ${formatValue(habit.targetValue)}"; else -> "Not done" },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (habit.isQuantified()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.OutlinedTextField(value = valueDraft, onValueChange = { valueDraft = it }, label = { Text("Value ${habit.unit}") }, singleLine = true, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { valueDraft.toDoubleOrNull()?.let { onSetValue(habit.id, selectedDate, it) }; valueDraft = "" }) { Text("Save") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { val step = if (habit.track() == com.system.habits.data.TrackType.COUNT) 1.0 else 0.5; onSetValue(habit.id, selectedDate, (selValue + step).coerceAtLeast(0.0)) }) { Text("+1 step") }
+                        TextButton(onClick = { onSetValue(habit.id, selectedDate, habit.targetValue) }) { Text("Mark target met") }
+                    }
+                } else {
+                    TextButton(onClick = { onToggleDay(habit.id, selectedDate, !selDone) }) { Text(if (selDone) "Undo done for this day" else "Mark done for this day") }
+                }
+                TextButton(onClick = { onSetSkipped(habit.id, selectedDate, !selSkipped) }) { Text(if (selSkipped) "Unskip this day" else "Skip this day") }
+                val milestones = streakMilestones(streaks.best)
+                if (milestones.isNotEmpty()) {
+                    Text("Streak milestones reached: " + milestones.joinToString(", ") { "$it ${if (habit.schedule() == ScheduleType.WEEKLY) "weeks" else "days"}" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (habit.isQuantified()) {
+                    val last30 = (29 downTo 0).map { today.minusDays(it.toLong()) }
+                    val total30 = last30.sumOf { valuesByDate[it] ?: 0.0 }
+                    Text("Last 30 days total: ${formatValue(total30)}${if (habit.unit.isNotBlank()) " " + habit.unit else ""}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
         SectionHeader("Recent history")
         val recent = scheduledDays(habit, createdDate(habit), today).takeLast(10).reversed()
         if (recent.isEmpty()) {
@@ -273,11 +362,12 @@ fun DetailScreen(
             Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column {
                     recent.forEachIndexed { index, date ->
-                        val isDone = completed.contains(date)
+                        val isDone = completed.contains(date) && !skippedDays.contains(date)
+                        val isSkipped = skippedDays.contains(date)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onToggleDay(habit.id, date, !isDone) }
+                                .clickable { if (!habit.isQuantified()) onToggleDay(habit.id, date, !isDone) }
                                 .padding(horizontal = 16.dp, vertical = 13.dp)
                                 .semantics { contentDescription = "${date.format(shortDateFormatter)} ${if (isDone) "completed" else "missed"}. Tap to change." },
                             verticalAlignment = Alignment.CenterVertically
@@ -285,7 +375,7 @@ fun DetailScreen(
                             Text(date.format(fullDateFormatter), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                             Surface(shape = RoundedCornerShape(50), color = if (isDone) Color(habit.color) else MaterialTheme.colorScheme.surfaceVariant) {
                                 Text(
-                                    if (isDone) (if (habit.isBad()) "Avoided" else "Done") else "Missed",
+                                    if (isSkipped) "Skipped" else if (isDone) (if (habit.isBad()) "Avoided" else "Done") else "Missed",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (isDone) textColorFor(habit.color) else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)

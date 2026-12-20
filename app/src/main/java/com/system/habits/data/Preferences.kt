@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -12,7 +13,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-enum class ThemeMode { SYSTEM, LIGHT, DARK }
+enum class ThemeMode { SYSTEM, LIGHT, DARK, BLACK }
+
+enum class DashboardLayout { CLASSIC, COMPACT, SPLIT }
 enum class CardDensity { COMFORTABLE, COMPACT }
 enum class DefaultSorting { MANUAL, NAME, PROGRESS, STREAK }
 
@@ -33,7 +36,13 @@ data class AppPrefs(
     val nextBackupAttemptAt: Long = 0,
     val backupStatus: String = "idle",
     val backupMessage: String = "",
-    val hasRecoveryPassphrase: Boolean = false
+    val hasRecoveryPassphrase: Boolean = false,
+    val dashboardLayout: DashboardLayout = DashboardLayout.CLASSIC,
+    val dashboardOrder: String = "today,balance,progress",
+    val showTodayCard: Boolean = true,
+    val showBalanceCard: Boolean = true,
+    val showProgressCard: Boolean = true,
+    val graceDays: Int = 0
 )
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "system_prefs")
@@ -59,7 +68,13 @@ class PrefsRepository(context: Context) {
             nextBackupAttemptAt = p[NEXT_BACKUP_ATTEMPT] ?: 0L,
             backupStatus = p[BACKUP_STATUS] ?: "idle",
             backupMessage = p[BACKUP_MESSAGE] ?: "",
-            hasRecoveryPassphrase = p[HAS_RECOVERY] ?: false
+            hasRecoveryPassphrase = p[HAS_RECOVERY] ?: false,
+            dashboardLayout = runCatching { DashboardLayout.valueOf(p[DASH_LAYOUT] ?: "CLASSIC") }.getOrDefault(DashboardLayout.CLASSIC),
+            dashboardOrder = p[DASH_ORDER] ?: "today,balance,progress",
+            showTodayCard = p[SHOW_TODAY] ?: true,
+            showBalanceCard = p[SHOW_BALANCE_CARD] ?: true,
+            showProgressCard = p[SHOW_PROGRESS_CARD] ?: true,
+            graceDays = (p[GRACE_DAYS] ?: 0).coerceIn(0, 30)
         )
     }
 
@@ -109,6 +124,13 @@ class PrefsRepository(context: Context) {
     suspend fun setNextBackupAttempt(atMillis: Long) { store.edit { it[NEXT_BACKUP_ATTEMPT] = atMillis } }
     suspend fun setHasRecoveryPassphrase(has: Boolean) { store.edit { it[HAS_RECOVERY] = has } }
 
+    suspend fun setDashboardLayout(layout: DashboardLayout) { store.edit { it[DASH_LAYOUT] = layout.name } }
+    suspend fun setDashboardOrder(order: String) { store.edit { it[DASH_ORDER] = order } }
+    suspend fun setDashboardVisibility(today: Boolean, balance: Boolean, progress: Boolean) {
+        store.edit { it[SHOW_TODAY] = today; it[SHOW_BALANCE_CARD] = balance; it[SHOW_PROGRESS_CARD] = progress }
+    }
+    suspend fun setGraceDays(days: Int) { store.edit { it[GRACE_DAYS] = days.coerceIn(0, 30) } }
+
     suspend fun applyImportedPrefs(imported: AppPrefs) {
         store.edit { p ->
             p[THEME] = imported.themeMode.name
@@ -125,6 +147,12 @@ class PrefsRepository(context: Context) {
             p[BACKUP_OWNER] = ""
             p[GITHUB_USER] = ""
             p[HAS_RECOVERY] = false
+            p[DASH_LAYOUT] = imported.dashboardLayout.name
+            p[DASH_ORDER] = imported.dashboardOrder
+            p[SHOW_TODAY] = imported.showTodayCard
+            p[SHOW_BALANCE_CARD] = imported.showBalanceCard
+            p[SHOW_PROGRESS_CARD] = imported.showProgressCard
+            p[GRACE_DAYS] = imported.graceDays.coerceIn(0, 30)
         }
     }
 
@@ -146,5 +174,11 @@ class PrefsRepository(context: Context) {
         private val BACKUP_STATUS = stringPreferencesKey("backup_status")
         private val BACKUP_MESSAGE = stringPreferencesKey("backup_message")
         private val HAS_RECOVERY = booleanPreferencesKey("has_recovery_passphrase")
+        private val DASH_LAYOUT = stringPreferencesKey("dashboard_layout")
+        private val DASH_ORDER = stringPreferencesKey("dashboard_order")
+        private val SHOW_TODAY = booleanPreferencesKey("show_today_card")
+        private val SHOW_BALANCE_CARD = booleanPreferencesKey("show_balance_card")
+        private val SHOW_PROGRESS_CARD = booleanPreferencesKey("show_progress_card")
+        private val GRACE_DAYS = intPreferencesKey("grace_days")
     }
 }
