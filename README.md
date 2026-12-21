@@ -240,3 +240,11 @@ distribution so it is installable; no production keystore is committed.
 - The icon picker is a curated AndroidX-core + emoji set, not a full
   proprietary icon library.
 - Monthly schedules use day 1–28 to avoid month-length edge cases.
+
+## LevelUp Web (browser)
+
+A standalone web version matching the v3.5.0 screens is in `webapp/`
+(publish copy: `docs/index.html`, served by GitHub Pages from `/docs`).
+It keeps data only in the browser localStorage, uses the same points
+rules, and does not sync with this Android app — see `webapp/README.md`.
+

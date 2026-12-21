@@ -1,0 +1,1331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#05070d">
+<title>LevelUp — Web</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2305070d'/%3E%3Crect x='10' y='44' width='12' height='10' fill='%23a855f7'/%3E%3Crect x='24' y='34' width='12' height='20' fill='%233b82f6'/%3E%3Crect x='38' y='22' width='12' height='32' fill='%2300b4ad'/%3E%3Crect x='52' y='12' width='8' height='42' fill='%23ff9800'/%3E%3C/svg%3E">
+<style>
+:root{
+--bg:#111318;--bg2:#1B1F27;--card:#1B1F27;--card2:#222733;
+--border:#343A46;--text:#F5F6FA;--muted:#B4BAC7;--muted2:#929AAA;
+--purple:#8B7CFF;--purple2:#7A68F0;--blue:#3b82f6;--teal:#00b4ad;--orange:#ff9800;
+--red:#ef4444;--green:#34d399;--input:#222733;--shadow:0 10px 24px rgba(0,0,0,.35);
+}
+body.light{
+--bg:#F4F6FA;--bg2:#ffffff;--card:#FFFFFF;--card2:#E8EDF5;
+--border:rgba(15,23,42,.16);--text:#0f172a;--muted:#43526b;--muted2:#5b6b84;
+--input:#FFFFFF;--shadow:0 10px 22px rgba(15,23,42,.12);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+body{background:var(--bg);min-height:100vh}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,select,textarea{font:inherit;color:var(--text)}
+a{color:#93c5fd}
+#app{max-width:460px;margin:0 auto;padding:8px 16px 96px;min-height:100vh}
+.topbar{display:flex;align-items:center;gap:10px;min-height:56px}
+.topbar .sp{flex:1}
+.iconbtn{width:44px;height:44px;min-width:44px;border-radius:999px;background:var(--card2);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center;font-size:20px;line-height:1}
+.iconbtn:active{transform:scale(.96)}
+.iconbtn.plus{background:#8B7CFF;border-color:transparent;color:#fff;font-size:24px;font-weight:600}
+.balancepill{display:inline-flex;align-items:center;gap:7px;background:var(--card2);border:1.5px solid #8B7CFF;border-radius:999px;padding:7px 12px;font-weight:600;font-size:15px;white-space:nowrap}
+.balancepill .blab{color:var(--muted);font-weight:500;font-size:12px}
+.balancepill.neg{border-color:rgba(239,68,68,.8);color:#fca5a5}
+body.light .balancepill{background:#fff}
+h1.title{font-size:20px;margin:0;font-weight:600}
+.subtitle{color:var(--muted);font-size:13px;margin-top:2px}
+.row2{display:flex;align-items:center;gap:8px;margin:10px 0}
+.monthpill{background:var(--card2);border:1px solid var(--border);border-radius:999px;padding:0 14px;min-height:42px;font-size:13px;font-weight:600}
+.row2 .sp{flex:1}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow)}
+.habitcard{padding:12px;margin-bottom:10px}
+.habithead{display:flex;align-items:center;gap:11px;width:100%;text-align:left;padding:0}
+.tile{width:42px;height:42px;min-width:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff;font-weight:700}
+.hname{font-size:14px;font-weight:500;line-height:1.2}
+.hsub{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.35}
+.donebtn{margin-left:auto;width:44px;height:44px;min-width:44px;border-radius:999px;border:1.5px solid var(--border);background:var(--card2);font-size:20px;font-weight:800;color:transparent}
+.donebtn.on{color:#fff;border-color:transparent}
+.gridcells{display:grid;grid-template-columns:repeat(14,1fr);gap:3px;margin-top:10px}
+.cell{aspect-ratio:1;border-radius:4px;background:#222733;border:1px solid rgba(255,255,255,.05);padding:0;min-width:0}
+.cell.done{border-color:transparent}
+.cell.skipped{background:#5b6b84!important}
+.cell.missedpast{background:rgba(239,68,68,.16)}
+.cell.today{outline:2px solid #fff;outline-offset:-1px}
+body.light .cell.today{outline-color:#0f172a}
+.cell:active{transform:scale(.92)}
+.fswitch{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:4px;background:#222733;border:1px solid var(--border);border-radius:999px;padding:6px;box-shadow:var(--shadow);z-index:40}
+body.light .fswitch{background:rgba(255,255,255,.92)}
+.fswitch button{width:58px;height:52px;border-radius:999px;font-size:21px;color:var(--muted);display:flex;align-items:center;justify-content:center}
+.fswitch button.sel{background:#8B7CFF;color:#fff}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:88px;background:#141b2e;color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:10px 14px;font-size:13px;font-weight:600;z-index:50;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .18s;max-width:92vw;text-align:center}
+body.light .toast{background:#0f172a}
+.toast.show{opacity:1}
+.seg{display:flex;background:var(--card2);border:1px solid var(--border);border-radius:999px;padding:4px;gap:4px}
+body.light .seg{background:#E8EDF5}
+.seg button{flex:1;border-radius:999px;min-height:42px;padding:8px;font-size:13px;font-weight:500;color:var(--muted)}
+.seg button.sel{background:#8B7CFF;color:#fff}
+.seg button.selblue{background:var(--blue);color:#fff}
+.field{width:100%;background:var(--input);border:1px solid var(--border);border-radius:10px;padding:12px;font-size:14px;outline:none;margin-top:8px}input.field,select.field{min-height:46px}
+.field::placeholder{color:var(--muted2)}
+.field:focus{border-color:#8B7CFF}
+select.field{appearance:none}
+textarea.field{min-height:64px;resize:vertical}
+.flabel{font-size:12px;font-weight:500;color:var(--muted);margin:16px 2px 8px}
+.hint{font-size:12px;color:var(--muted);line-height:1.45;margin-top:6px}
+.dots{display:flex;gap:9px;flex-wrap:wrap}
+.dot{width:36px;height:36px;border-radius:999px;border:2px solid transparent;padding:2px}
+.dot.sel{border-color:#fff;box-shadow:0 0 0 2px #8B7CFF}
+body.light .dot.sel{border-color:#0f172a}
+.icontiles{display:flex;gap:8px;flex-wrap:wrap}
+.itile{width:42px;height:42px;border-radius:10px;background:var(--card2);border:1px solid var(--border);font-size:20px;color:var(--text)}
+.itile.sel{background:#8B7CFF;color:#fff;border-color:transparent}
+.stepperpair{display:flex;gap:10px}
+.stepbox{flex:1;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px}
+.stepbox .slab{font-size:11px;color:var(--muted);font-weight:600;text-align:center}
+.stepctl{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:5px}
+.stepbtn{width:38px;height:38px;border-radius:999px;background:var(--card);border:1px solid var(--border);font-size:18px;font-weight:700}
+.stepval{width:58px;text-align:center;background:none;border:0;font-size:15px;font-weight:600;color:var(--text);padding:4px 0}
+.stepval:focus{outline:1px solid rgba(167,139,250,.8);border-radius:8px}
+.optrow{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-top:8px}
+.optrow.sel{border-color:#8B7CFF;background:rgba(139,124,255,.16)}
+.optrow .ot{font-size:13px;font-weight:600}
+.optrow .os{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.35}
+.radio{margin-left:auto;width:21px;height:21px;min-width:21px;border-radius:999px;border:2px solid var(--muted2)}
+.radio.on{border-color:#8B7CFF;background:radial-gradient(circle,var(--purple) 0 45%,transparent 50%)}
+.bigbtn{width:100%;min-height:42px;background:#8B7CFF;color:#fff;border-radius:12px;padding:10px 14px;font-size:13px;font-weight:500;margin-top:16px}
+.bigbtn:active{transform:scale(.985)}
+.btn2{width:100%;min-height:42px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:10px 14px;font-size:13px;font-weight:500;margin-top:8px}
+.btn-danger{width:100%;min-height:42px;background:rgba(239,68,68,.13);border:1px solid rgba(239,68,68,.55);color:#fca5a5;border-radius:12px;padding:10px 14px;font-size:13px;font-weight:600;margin-top:8px}
+body.light .btn-danger{color:#b91c1c}
+.setrow{width:100%;display:flex;align-items:center;gap:10px;text-align:left;padding:12px;font-size:13px;font-weight:500}
+.setrow+.setrow{border-top:1px solid var(--border)}
+.setrow .chev{margin-left:auto;color:var(--muted2);font-size:19px}
+.switch{margin-left:auto;width:52px;height:31px;min-width:52px;border-radius:999px;background:rgba(255,255,255,.16);border:1px solid var(--border);position:relative}
+.switch::after{content:"";position:absolute;left:3px;top:3px;width:23px;height:23px;border-radius:999px;background:#cbd5e1;transition:left .16s,background .16s}
+.switch.on{background:#5B8DEF;border-color:transparent}
+.switch.on::after{left:24px;background:#fff}
+.switch.purpleon.on{background:#8B7CFF}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 14px}
+.chip{border-radius:999px;border:1px solid var(--border);background:var(--card2);padding:7px 12px;font-size:12px;font-weight:600;color:var(--muted)}
+.chip.sel{background:#8B7CFF;color:#fff;border-color:transparent}
+table.tbl{width:100%;border-collapse:separate;border-spacing:4px}
+.tbl th,.tbl td{padding:0;text-align:center}
+.tbl th{font-size:11.5px;color:var(--muted);font-weight:700;padding:6px 2px}
+.tbl .hcell{text-align:left;font-size:13px;font-weight:600;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:4px}
+.tcell{width:100%;aspect-ratio:1;min-width:38px;border-radius:10px;background:#222733;font-size:13px;font-weight:700;color:#fff}
+.tcell.done.on{color:#fff}
+.tcell.skipped{background:#5b6b84}
+.tcell.missedpast{background:rgba(239,68,68,.16)}
+.monthgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}
+.mcell{aspect-ratio:1;border-radius:9px;background:rgba(148,163,184,.13);font-size:11px;font-weight:700;color:var(--muted);display:flex;align-items:center;justify-content:center;padding:0}
+.mcell.done{color:#fff}
+.mcell.skipped{background:#5b6b84;color:#fff}
+.mcell.today{outline:2px solid #fff}
+body.light .mcell.today{outline-color:#0f172a}
+.mcell.blank{background:none}
+.legendrow{width:100%;display:flex;align-items:center;gap:10px;text-align:left;padding:10px 4px;font-size:13px}
+.legendrow+.legendrow{border-top:1px solid var(--border)}
+.swatch{width:26px;height:5px;border-radius:99px;min-width:26px}
+.txrow{display:flex;gap:10px;align-items:flex-start;padding:12px}
+.txrow+.txrow{border-top:1px solid var(--border)}
+.txpts{margin-left:auto;font-weight:600;font-size:13px;white-space:nowrap}
+.pos{color:#4ade80}.negp{color:#f87171}
+body.light .pos{color:#15803d}body.light .negp{color:#b91c1c}
+.err{background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.5);color:#fca5a5;border-radius:13px;padding:11px 13px;font-size:13.5px;margin-top:12px;line-height:1.4}
+body.light .err{color:#991b1b}
+.empty{text-align:center;padding:44px 22px;color:var(--muted);line-height:1.55}
+.empty .et{font-size:16px;font-weight:600;color:var(--text);margin-bottom:6px}
+.kv{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.kv .kbox{flex:1;min-width:100px;background:var(--card);border:1px solid var(--border);border-radius:15px;padding:12px;text-align:center}
+.kv .kn{font-size:24px;font-weight:600}
+.kv .kl{font-size:11px;color:var(--muted);margin-top:3px}
+.progress{height:10px;border-radius:99px;background:rgba(148,163,184,.22);overflow:hidden;margin-top:10px}
+.progress>div{height:100%;border-radius:99px}
+.smallbtn{border-radius:999px;border:1px solid var(--border);background:var(--card2);min-height:38px;padding:8px 12px;font-size:13px;font-weight:600}
+.smallbtn.sel{background:#8B7CFF;color:#fff;border-color:transparent}
+input.field[type="number"]{-moz-appearance:textfield}
+input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.footer-note{text-align:center;color:var(--muted2);font-size:12.5px;margin-top:20px;line-height:1.5}
+.calwrap{padding:6px 2px}
+.dayhead{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:11.5px;color:var(--muted);font-weight:750;margin-bottom:6px}
+</style>
+</head>
+<body>
+<div id="app"><div class="empty">Loading LevelUp…</div></div>
+<div class="toast" id="toast" role="status"></div>
+<noscript><p style="padding:20px;text-align:center">LevelUp Web needs JavaScript enabled. Your data stays in this browser.</p></noscript>
+<script>
+"use strict";
+/* ============ LevelUp Web — same points rules as Android v3.5.0 ============ */
+const LS_KEY="levelup-web-v1";
+const COLORS=[
+ {name:"Pink",hex:"#E91E63"},{name:"Blue",hex:"#2196F3"},{name:"Orange",hex:"#FF9800"},
+ {name:"Green",hex:"#4CAF50"},{name:"Purple",hex:"#9C27B0"},{name:"Cyan",hex:"#00BCD4"},
+ {name:"Red",hex:"#F44336"},{name:"Indigo",hex:"#3F51B5"},{name:"Teal",hex:"#009688"},
+ {name:"Deep orange",hex:"#FF5722"},{name:"Mint",hex:"#2DD4BF"},{name:"Yellow",hex:"#FACC15"}];
+const ICONS=["✓","★","●","▲","◆","♥","⚑","☀","☾","✎","◎","⬢","⚡","🎯"];
+const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const MON3=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const DOW3=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+
+/* ---- dates: epochDay = UTC day number of the LOCAL calendar date ---- */
+function epochOf(y,m,d){return Math.floor(Date.UTC(y,m-1,d)/86400000);}
+function dateOf(ed){const t=new Date(ed*86400000);return ymd(t.getUTCFullYear(),t.getUTCMonth()+1,t.getUTCDate());}
+function ymd(y,m,d){return {y:y,m:m,d:d,epoch:epochOf(y,m,d),dow:new Date(Date.UTC(y,m-1,d)).getUTCDay()};}
+function todayInfo(){const n=new Date();return ymd(n.getFullYear(),n.getMonth()+1,n.getDate());}
+function todayEpoch(){return todayInfo().epoch;}
+function fromEpoch(ed){const t=new Date(ed*86400000);return {y:t.getUTCFullYear(),m:t.getUTCMonth()+1,d:t.getUTCDate(),dow:t.getUTCDay()};}
+function fmtDayShort(ed){const x=fromEpoch(ed);return MON3[x.m-1]+" "+x.d;}
+function fmtDayLong(ed){const x=fromEpoch(ed);return DOW3[x.dow]+", "+x.d+" "+MONTHS[x.m-1]+" "+x.y;}
+function fmtMonth(ed){const x=fromEpoch(ed);return MONTHS[x.m-1]+" "+x.y;}
+function fmtTimeOfDay(mins){let h=Math.floor(mins/60)%24,m=mins%60;const ap=h>=12?"PM":"AM";let hh=h%12;if(hh===0)hh=12;return hh+":"+(m<10?"0":"")+m+" "+ap;}
+function parseDateInput(v){if(!v)return 0;const p=v.split("-");if(p.length!==3)return 0;return epochOf(+p[0],+p[1],+p[2]);}
+function toDateInput(ed){if(!ed)return "";const x=fromEpoch(ed);return x.y+"-"+(x.m<10?"0":"")+x.m+"-"+(x.d<10?"0":"")+x.d;}
+function weekStartEd(ed){const dow=fromEpoch(ed).dow;const back=(dow+6)%7;return ed-back;}
+function weekdayBit(ed){const dow=fromEpoch(ed).dow;return [64,1,2,4,8,16,32][dow];}
+function fmtInt(n){const neg=n<0;let s=String(Math.abs(Math.round(n)));let out="";while(s.length>3){out=","+s.slice(-3)+out;s=s.slice(0,-3);}return (neg?"-":"")+s+out;}
+function fmtSigned(n){return n>0?"+"+fmtInt(n):fmtInt(n);}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function parsePoints(raw){if(raw==null)return null;const c=String(raw).trim().replace(/,/g,"").replace(/ /g,"");if(c==="")return null;const n=Number(c);return Number.isFinite(n)?Math.round(n):null;}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+
+/* ---- state ---- */
+function freshState(seeded){
+ return {version:1,seeded:!!seeded,habits:[],completions:{},events:[],transactions:[],categories:[{id:1,name:"General",hex:"#2196F3"}],
+  settings:{chargeAmount:25,intervalMillis:86400000,lastProcessedTimestamp:0,nextChargeTimestamp:0,processingStartEpochDay:0,homeMode:"wide",sortMode:"manual",darkMode:true,graceDays:0},
+  nextHabitId:1,nextEventId:1,nextTxId:1,nextCategoryId:2};
+}
+function seedState(){
+ const s=freshState(true);const t=todayEpoch();const now=Date.now();
+ function mk(name,icon,color,sched,mask,weekly,rem,remMin,age,threshold,salt,reward,missed,sort){
+  const createdEd=t-age;const createdAt=new Date(fromEpoch(createdEd).y,fromEpoch(createdEd).m-1,fromEpoch(createdEd).d,8,0).getTime();
+  const h={id:s.nextHabitId++,name:name,description:"",icon:icon,color:color,scheduleType:sched,weekdaysMask:mask,weeklyTarget:weekly,customIntervalDays:1,monthlyDay:1,
+   reminderEnabled:rem,reminderMinutes:remMin,sortOrder:sort,createdAt:createdAt,scoringStartEpochDay:t,habitType:"GOOD",trackType:"YES_NO",targetValue:1,unit:"",countRule:"TARGET_ONLY",
+   rewardPoints:reward,missedPenalty:missed,avoidanceReward:0,occurrencePenalty:0,penaltyFrequency:"PER_OCCURRENCE",customPenaltyEvery:1,categoryId:1,archived:false,paused:false,startEpochDay:0,endEpochDay:0};
+  s.habits.push(h);
+  for(let ed=createdEd;ed<=t;ed++){
+   const schedOk = sched==="WEEKDAYS" ? (mask & weekdayBit(ed))!==0 : true;
+   if(!schedOk)continue;
+   const pseudo=(((ed*31)+salt*101)%100+100)%100;
+   if(pseudo<threshold){s.completions[h.id+":"+ed]={habitId:h.id,epochDay:ed,status:"DONE",value:0,completedAt:createdAt+3600000};}
+  }
+ }
+ mk("Gym","⚡","#2196F3","DAILY",0,1,true,420,90,80,11,10,5,0);
+ mk("Study","✎","#00B4AD","DAILY",0,1,false,450,90,64,53,10,5,1);
+ mk("Run","▲","#FF9800","WEEKLY",0,3,false,450,90,58,37,10,5,2);
+ void now;return s;
+}
+let state;
+function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(state));}catch(e){}}
+function load(){
+ try{const raw=localStorage.getItem(LS_KEY);if(raw){const p=JSON.parse(raw);if(p&&p.version===1&&Array.isArray(p.habits))return p;}}catch(e){}
+ const s=seedState();state=s;save();return s;
+}
+state=load();
+
+/* ---- habit helpers ---- */
+function habitById(id){return state.habits.find(function(h){return h.id===id;});}
+function isGood(h){return h.habitType!=="BAD";}
+function isQuantified(h){return isGood(h)&&(h.trackType==="COUNT"||h.trackType==="MEASURE");}
+function createdEd(h){const d=new Date(h.createdAt);return epochOf(d.getFullYear(),d.getMonth()+1,d.getDate());}
+function effectiveStartEd(h){const c=createdEd(h);return h.startEpochDay>0?Math.max(c,h.startEpochDay):c;}
+function scoringStartEd(h){return h.scoringStartEpochDay>0?h.scoringStartEpochDay:createdEd(h);}
+function compKey(hid,ed){return hid+":"+ed;}
+function getComp(hid,ed){return state.completions[compKey(hid,ed)]||null;}
+function skippedSet(hid){const s=new Set();for(const k in state.completions){const c=state.completions[k];if(c.habitId===hid&&c.status==="SKIPPED")s.add(c.epochDay);}return s;}
+function isScheduledOn(h,ed,skipSet){
+ if(h.paused||h.archived)return false;
+ if(skipSet&&skipSet.has(ed))return false;
+ if(ed<effectiveStartEd(h))return false;
+ if(h.endEpochDay>0&&ed>h.endEpochDay)return false;
+ switch(h.scheduleType){
+  case "WEEKDAYS":return (h.weekdaysMask & weekdayBit(ed))!==0;
+  case "MONTHLY":return fromEpoch(ed).d===clamp(h.monthlyDay||1,1,28);
+  case "CUSTOM":{const diff=ed-effectiveStartEd(h);return diff>=0&&(diff%clamp(h.customIntervalDays||1,1,1000000))===0;}
+  default:return true; /* DAILY and WEEKLY */
+ }
+}
+function scheduledDays(h,from,to,skipSet){const out=[];for(let ed=from;ed<=to;ed++){if(isScheduledOn(h,ed,skipSet))out.push(ed);}return out;}
+function isValueDone(h,v){return isQuantified(h)?(h.targetValue>0&&v>=h.targetValue):true;}
+function valuePoints(h,value){
+ const target=h.targetValue;if(!(target>0))return 0;const reward=Math.max(0,h.rewardPoints||0);
+ if(h.countRule==="PROPORTIONAL"){const frac=clamp(value/target,0,1);return Math.round(reward*frac);}
+ return value>=target?reward:0;
+}
+function categoryName(h){const c=state.categories.find(function(x){return x.id===h.categoryId;});return c?c.name:"";}
+
+/* ---- ledger: Balance is ALWAYS the sum of saved transactions ---- */
+function balance(){return state.transactions.reduce(function(a,t){return a+t.points;},0);}
+function txByRef(ref){return state.transactions.find(function(t){return t.referenceKey===ref;})||null;}
+function adjustNextCharge(){
+ if(balance()>=0){state.settings.nextChargeTimestamp=0;}
+ else if(!state.settings.nextChargeTimestamp){state.settings.nextChargeTimestamp=Date.now()+state.settings.intervalMillis;}
+}
+function appendTx(tx,adjust){
+ if(txByRef(tx.referenceKey))return null;
+ tx.id=state.nextTxId++;
+ state.transactions.push(tx);
+ if(adjust!==false)adjustNextCharge();
+ return tx;
+}
+function rewardCycleOf(ref,base){
+ if(ref===base)return 0;
+ const pre=base+":c";if(ref.indexOf(pre)===0){const n=parseInt(ref.slice(pre.length),10);return Number.isNaN(n)?null:n;}
+ return null;
+}
+function rewardRefForCycle(base,cycle){return cycle<=0?base:base+":c"+cycle;}
+function activeReward(hid,base,revBase){
+ const reversed=new Set();
+ state.transactions.forEach(function(t){if(t.habitId===hid){const c=rewardCycleOf(t.referenceKey,revBase);if(c!==null)reversed.add(c);}});
+ let best=null,bestCycle=-2;
+ state.transactions.forEach(function(t){if(t.habitId!==hid)return;const c=rewardCycleOf(t.referenceKey,base);if(c!==null&&!reversed.has(c)&&c>bestCycle){best=t;bestCycle=c;}});
+ return best;
+}
+function nextRewardRef(hid,base,revBase){
+ let cnt=0;state.transactions.forEach(function(t){if(t.habitId===hid&&rewardCycleOf(t.referenceKey,revBase)!==null)cnt++;});
+ return rewardRefForCycle(base,cnt);
+}
+function reversalRefFor(rewardRef,base,revBase){const c=rewardCycleOf(rewardRef,base)||0;return rewardRefForCycle(revBase,c);}
+function avoidancePeriodEd(h,ed){return h.scheduleType==="WEEKLY"?weekStartEd(ed):ed;}
+function lateReversalAlready(hid,missedRef,missedEd,weekly){
+ if(state.transactions.some(function(t){return t.habitId===hid&&t.referenceKey==="good-missed-reversal:"+missedRef;}))return true;
+ if(!weekly)return state.transactions.some(function(t){return t.habitId===hid&&t.referenceKey==="good-missed-reversal:"+hid+":"+missedEd;});
+ const ws=weekStartEd(missedEd);const pre="good-missed-reversal:"+hid+":";
+ return state.transactions.some(function(t){return t.habitId===hid&&t.referenceKey.indexOf(pre)===0&&t.epochDay>=ws&&t.epochDay<=ws+6;});
+}
+function applyLateMissedReversal(h,ed,now){
+ const weekly=h.scheduleType==="WEEKLY";
+ const missedRef=weekly?("good-missed-week:"+h.id+":"+weekStartEd(ed)):("good-missed:"+h.id+":"+ed);
+ const missed=txByRef(missedRef);if(!missed||missed.points>=0)return 0;
+ if(lateReversalAlready(h.id,missedRef,missed.epochDay,weekly))return 0;
+ const tx=appendTx({referenceKey:"good-missed-reversal:"+missedRef,type:"MANUAL_CORRECTION",habitId:h.id,habitName:h.name,points:-missed.points,epochDay:ed,occurredAt:now,description:h.name+" completed late — missed penalty reversed"});
+ return tx?tx.points:0;
+}
+
+/* ---- completion engine (mirrors Android Repository) ---- */
+function setCompleted(hid,ed,completed){
+ const h=habitById(hid);if(!h)return 0;const now=Date.now();let delta=0;
+ if(isQuantified(h)){
+  const existing=getComp(hid,ed);
+  delta=setValueLocked(h,ed,completed?h.targetValue:0,existing,now);
+  processPending();save();return delta;
+ }
+ if(completed){
+  const existing=getComp(hid,ed);
+  if(!existing){state.completions[compKey(hid,ed)]={habitId:hid,epochDay:ed,status:"DONE",value:0,completedAt:now};}
+  else if(existing.status==="SKIPPED"){existing.status="DONE";existing.value=0;existing.completedAt=now;}
+  const eligible=isScheduledOn(h,ed,null)||h.scheduleType==="WEEKLY";
+  if(isGood(h)){
+   if(eligible&&(h.rewardPoints||0)!==0){
+    const base="good-reward:"+hid+":"+ed,rev="good-reward-reversal:"+hid+":"+ed;
+    if(!activeReward(hid,base,rev)){
+     const tx=appendTx({referenceKey:nextRewardRef(hid,base,rev),type:"GOOD_COMPLETION_REWARD",habitId:hid,habitName:h.name,points:Math.max(0,h.rewardPoints||0),epochDay:ed,occurredAt:now,description:h.name+" completed"});
+     if(tx)delta+=tx.points;
+    }
+   }
+   delta+=applyLateMissedReversal(h,ed,now);
+  }else{
+   if(eligible&&(h.avoidanceReward||0)!==0){
+    const period=avoidancePeriodEd(h,ed);
+    const base="bad-avoid:"+hid+":"+period,rev="bad-avoid-reversal:"+hid+":"+period;
+    if(!activeReward(hid,base,rev)){
+     const tx=appendTx({referenceKey:nextRewardRef(hid,base,rev),type:"BAD_AVOIDANCE_REWARD",habitId:hid,habitName:h.name,points:Math.max(0,h.avoidanceReward||0),epochDay:ed,occurredAt:now,description:h.name+" avoided"});
+     if(tx)delta+=tx.points;
+    }
+   }
+  }
+ }else{
+  delta=undoCompletionLocked(h,ed,now);
+ }
+ processPending();save();return delta;
+}
+function undoCompletionLocked(h,ed,now){
+ const existing=getComp(h.id,ed);if(!existing||existing.status==="SKIPPED")return 0;
+ let delta=0;
+ if(isGood(h)){
+  const base="good-reward:"+h.id+":"+ed,rev="good-reward-reversal:"+h.id+":"+ed;
+  const active=activeReward(h.id,base,rev);
+  if(active){const tx=appendTx({referenceKey:reversalRefFor(active.referenceKey,base,rev),type:"MANUAL_CORRECTION",habitId:h.id,habitName:h.name,points:-active.points,epochDay:ed,occurredAt:now,description:h.name+" completion undone"});if(tx)delta+=tx.points;}
+ }else{
+  const period=avoidancePeriodEd(h,ed);
+  const base="bad-avoid:"+h.id+":"+period,rev="bad-avoid-reversal:"+h.id+":"+period;
+  const active=activeReward(h.id,base,rev);
+  if(active){const tx=appendTx({referenceKey:reversalRefFor(active.referenceKey,base,rev),type:"MANUAL_CORRECTION",habitId:h.id,habitName:h.name,points:-active.points,epochDay:ed,occurredAt:now,description:h.name+" avoided undone"});if(tx)delta+=tx.points;}
+ }
+ delete state.completions[compKey(h.id,ed)];
+ return delta;
+}
+function setValueLocked(h,ed,newValue,existing,now){
+ const value=Math.max(0,newValue||0);
+ const oldValue=(existing&&existing.status!=="SKIPPED")?existing.value:0;
+ if(value<=0){if(existing)delete state.completions[compKey(h.id,ed)];}
+ else{
+  const row={habitId:h.id,epochDay:ed,status:"DONE",value:value,completedAt:now};
+  state.completions[compKey(h.id,ed)]=row;
+ }
+ if(!isGood(h))return 0;
+ let applied=0;
+ const delta=valuePoints(h,value)-valuePoints(h,oldValue);
+ if(delta!==0){
+  let ref;
+  if(h.countRule==="PROPORTIONAL"){
+   const pre="proportional:"+h.id+":"+ed+":";let gen=0;
+   state.transactions.forEach(function(t){if(t.habitId===h.id&&t.referenceKey.indexOf(pre)===0)gen++;});
+   ref=pre+"g"+gen;
+  }else{
+   const base="count-target:"+h.id+":"+ed;let gen=0;
+   state.transactions.forEach(function(t){if(t.habitId===h.id&&(t.referenceKey===base||t.referenceKey.indexOf(base+":")===0))gen++;});
+   ref=base+":g"+gen;
+  }
+  const tx=appendTx({referenceKey:ref,type:"GOOD_COMPLETION_REWARD",habitId:h.id,habitName:h.name,points:delta,epochDay:ed,occurredAt:now,description:h.name+(delta>0?" completed ("+value+")":" value corrected ("+value+")")});
+  if(tx)applied+=tx.points;
+ }
+ if(value>0&&h.targetValue>0&&value>=h.targetValue)applied+=applyLateMissedReversal(h,ed,now);
+ return applied;
+}
+function setValue(hid,ed,val){const h=habitById(hid);if(!h)return 0;const d=setValueLocked(h,ed,val,getComp(hid,ed),Date.now());processPending();save();return d;}
+
+/* ---- bad-habit occurrences ---- */
+function eventsOn(hid,ed){return state.events.filter(function(e){return e.habitId===hid&&e.epochDay===ed;});}
+function shouldPenalize(freq,prior,customEvery){
+ const idx=prior+1;
+ if(freq==="PER_DAY")return prior===0;
+ if(freq==="CUSTOM")return idx%clamp(customEvery||1,1,1000000)===0;
+ return true;
+}
+function recordOccurrence(hid,ed){
+ const h=habitById(hid);if(!h||isGood(h))return 0;const now=Date.now();
+ const prior=eventsOn(hid,ed).length;
+ const penalize=shouldPenalize(h.penaltyFrequency,prior,h.customPenaltyEvery);
+ const ev={id:state.nextEventId++,habitId:hid,epochDay:ed,occurredAt:now,penaltyPoints:0};
+ if(penalize&&(h.occurrencePenalty||0)!==0){
+  let ref;
+  if(h.penaltyFrequency==="PER_DAY")ref="bad-occ-day:"+hid+":"+ed;
+  else if(h.penaltyFrequency==="CUSTOM")ref="bad-occ-custom:"+hid+":"+ed+":"+(prior+1);
+  else ref="bad-occ:"+ev.id;
+  const tx=appendTx({referenceKey:ref,type:"BAD_OCCURRENCE_PENALTY",habitId:hid,habitName:h.name,points:-Math.max(0,h.occurrencePenalty||0),epochDay:ed,occurredAt:now,description:h.name+" occurrence recorded"});
+  if(tx)ev.penaltyPoints=Math.abs(tx.points);
+ }
+ state.events.push(ev);save();return -ev.penaltyPoints;
+}
+function undoOccurrence(hid,ed){
+ const h=habitById(hid);const list=eventsOn(hid,ed).sort(function(a,b){return b.occurredAt-a.occurredAt||b.id-a.id;});
+ if(!list.length)return 0;const latest=list[0];let applied=0;
+ if(latest.penaltyPoints!==0){
+  const tx=appendTx({referenceKey:"bad-occ-undo:"+latest.id,type:"MANUAL_CORRECTION",habitId:hid,habitName:h.name,points:latest.penaltyPoints,epochDay:ed,occurredAt:Date.now(),description:h.name+" occurrence undone"});
+  if(tx)applied+=tx.points;
+ }
+ state.events=state.events.filter(function(e){return e.id!==latest.id;});save();return applied;
+}
+
+/* ---- missed penalties + negative auto charges (run on load & after actions) ---- */
+function processMissed(){
+ const t=todayEpoch();const grace=state.settings.graceDays||0;
+ state.habits.filter(function(h){return isGood(h)&&!h.archived&&!h.paused;}).forEach(function(h){
+  const skip=skippedSet(h.id);const doneSet=new Set();
+  for(const k in state.completions){const c=state.completions[k];if(c.habitId===h.id&&c.status!=="SKIPPED"&&(!isQuantified(h)||c.value>=h.targetValue))doneSet.add(c.epochDay);}
+  const start0=Math.max(scoringStartEd(h),effectiveStartEd(h));
+  if(h.scheduleType==="WEEKLY"){
+   let ws=weekStartEd(start0);const curWs=weekStartEd(t);const target=clamp(h.weeklyTarget||1,1,7);
+   while(ws<curWs){
+    const we=ws+6;
+    if(!(we<start0)&&!(we>t-1)){
+     let cnt=0;doneSet.forEach(function(ed){if(ed>=ws&&ed<=we)cnt++;});
+     if(cnt<target&&(h.missedPenalty||0)!==0){
+      appendTx({referenceKey:"good-missed-week:"+h.id+":"+ws,type:"GOOD_MISSED_PENALTY",habitId:h.id,habitName:h.name,points:-Math.max(0,h.missedPenalty||0),epochDay:we,occurredAt:Date.now(),description:h.name+" missed this week"});
+     }
+    }
+    ws+=7;
+   }
+  }else{
+   const end=t-(grace+1);if(end<start0)return;
+   for(let ed=start0;ed<=end;ed++){
+    if(!isScheduledOn(h,ed,skip))continue;
+    if(doneSet.has(ed))continue;
+    if((h.missedPenalty||0)===0)continue;
+    appendTx({referenceKey:"good-missed:"+h.id+":"+ed,type:"GOOD_MISSED_PENALTY",habitId:h.id,habitName:h.name,points:-Math.max(0,h.missedPenalty||0),epochDay:ed,occurredAt:Date.now(),description:h.name+" missed"});
+   }
+  }
+ });
+}
+function processAutoCharges(){
+ const now=Date.now();const charge=state.settings.chargeAmount||25;const interval=state.settings.intervalMillis||86400000;
+ let bal=balance();
+ if(bal>=0){state.settings.nextChargeTimestamp=0;return;}
+ let next=state.settings.nextChargeTimestamp>0?state.settings.nextChargeTimestamp:now+interval;
+ if(now<next){state.settings.nextChargeTimestamp=next;return;}
+ let guard=0;
+ while(next<=now&&guard<100000){
+  appendTx({referenceKey:"auto-negative:"+next,type:"AUTO_NEGATIVE_CHARGE",habitId:null,habitName:"",points:-charge,epochDay:epochOf(new Date(next).getFullYear(),new Date(next).getMonth()+1,new Date(next).getDate()),occurredAt:next,description:"Automatic negative-balance charge"},false);
+  state.settings.lastProcessedTimestamp=next;next+=interval;guard++;
+ }
+ state.settings.nextChargeTimestamp=balance()>=0?0:next;
+}
+function processPending(){processMissed();processAutoCharges();}
+
+/* ---- streaks & series ---- */
+function doneEpochs(h,valueAware){
+ const out=new Set();
+ for(const k in state.completions){const c=state.completions[k];if(c.habitId!==h.id||c.status==="SKIPPED")continue;if(valueAware&&isQuantified(h)&&!(h.targetValue>0&&c.value>=h.targetValue))continue;out.add(c.epochDay);}
+ return out;
+}
+function computeStreaks(h){
+ const t=todayEpoch();
+ if(h.scheduleType==="WEEKLY"){
+  const target=clamp(h.weeklyTarget||1,1,7);const done=doneEpochs(h,true);
+  let ws=weekStartEd(effectiveStartEd(h));const curWs=weekStartEd(t);let best=0,run=0,runBeforeCur=0;
+  while(ws<=curWs){
+   let cnt=0;for(let ed=ws;ed<=ws+6;ed++)if(done.has(ed))cnt++;
+   if(ws===curWs)runBeforeCur=run;
+   if(cnt>=target){run++;if(run>best)best=run;}else run=0;
+   ws+=7;
+  }
+  const curDone=(()=>{let c=0;for(let ed=curWs;ed<=curWs+6;ed++)if(done.has(ed))c++;return c>=target;})();
+  return {current:curDone?run:runBeforeCur,best:best};
+ }
+ const skip=skippedSet(h.id);const done=doneEpochs(h,true);
+ const days=scheduledDays(h,effectiveStartEd(h),t,skip);
+ let best=0,run=0;
+ days.forEach(function(ed){
+  if(done.has(ed)){run++;if(run>best)best=run;}
+  else if(ed!==t){run=0;}
+ });
+ return {current:run,best:best};
+}
+function dayIsDoneForPct(h,ed){
+ const c=getComp(h.id,ed);if(!c||c.status==="SKIPPED")return false;
+ if(isGood(h))return isQuantified(h)?(h.targetValue>0&&c.value>=h.targetValue):true;
+ return true; /* BAD: DONE row = marked avoided */
+}
+function seriesFor(h,endEd,days){
+ const skip=skippedSet(h.id);const from=endEd-days+1;const out=[];
+ for(let ed=from;ed<=endEd;ed++){
+  if(ed<effectiveStartEd(h)){out.push(null);continue;}
+  const w0=Math.max(ed-13,effectiveStartEd(h));
+  let denom=0,numer=0;
+  for(let d=w0;d<=ed;d++){
+   if(skip.has(d))continue;
+   if(!isScheduledOn(h,d,null))continue;
+   denom++;if(dayIsDoneForPct(h,d))numer++;
+  }
+  out.push(denom===0?null:Math.round(1000*numer/denom)/10);
+ }
+ return out;
+}
+
+/* ---- navigation / UI state ---- */
+let screen="home";
+let detailId=null, detailSelEd=todayEpoch();
+let graphRange=30;
+let calMonthEd=epochOf(todayInfo().y,todayInfo().m,1);
+let calSelEd=todayEpoch(), calFrom="home";
+let homeCatFilter=0;
+let deleteArmedId=null, resetArmed=false, catArmedId=null, catColorHex="#2196F3";
+if(!state.notes)state.notes={};
+if(!state.settings.homeMode)state.settings.homeMode="wide";
+if(!state.settings.sortMode)state.settings.sortMode="manual";
+
+function showToast(msg){
+ const el=document.getElementById("toast");el.textContent=msg;el.classList.add("show");
+ clearTimeout(showToast._t);showToast._t=setTimeout(function(){el.classList.remove("show");},2400);
+}
+function toastDelta(delta,hid,verb){
+ const h=habitById(hid);const name=h?h.name:"";
+ if(delta>0)showToast(fmtSigned(delta)+" · "+name+" "+verb);
+ else if(delta<0)showToast(fmtSigned(delta)+" · "+name+" "+verb);
+ else showToast(name+" updated");
+}
+function go(s){screen=s;window.scrollTo(0,0);render();}
+function goHome(){detailId=null;go("home");}
+function goSettings(){go("settings");}
+function goGraph(){go("graph");}
+function goCalendar(ed,from){
+ const x=fromEpoch(ed);calMonthEd=epochOf(x.y,x.m,1);calFrom=from||"home";go("calendar");
+}
+function openDetail(hid,ed){
+ detailId=hid;if(ed!=null)detailSelEd=ed;deleteArmedId=null;go("detail");
+}
+function openNewHabit(){editId=null;resetFormState(null);go("form");}
+function openEditHabit(hid){editId=hid;resetFormState(habitById(hid));go("form");}
+
+function visibleHabits(){
+ let list=state.habits.filter(function(h){return !h.archived;});
+ if(homeCatFilter!==0)list=list.filter(function(h){return h.categoryId===homeCatFilter;});
+ const mode=state.settings.sortMode;
+ list.sort(function(a,b){
+  if(mode==="name")return a.name.localeCompare(b.name);
+  if(mode==="streak")return computeStreaks(b).current-computeStreaks(a).current||a.sortOrder-b.sortOrder;
+  return a.sortOrder-b.sortOrder||a.id-b.id;
+ });
+ return list;
+}
+function allActiveHabits(){return state.habits.filter(function(h){return !h.archived;});}
+function hexA(hex,alpha){
+ const n=parseInt(hex.slice(1),16);const r=(n>>16)&255,g=(n>>8)&255,b=n&255;
+ return "rgba("+r+","+g+","+b+","+alpha+")";
+}
+function balancePillHTML(){
+ const b=balance();
+ return '<button class="balancepill'+(b<0?" neg":"")+'" onclick="goSettings()" aria-label="Balance '+fmtInt(b)+' points. Open Settings"><span class="blab">Balance</span><span>'+fmtInt(b)+'</span></button>';
+}
+function topbarHTML(leftHTML,title,sub){
+ return '<div class="topbar">'+leftHTML+'<div style="flex:1;min-width:0">'+(title?'<div class="title" style="font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(title)+'</div>':"")+(sub?'<div class="subtitle">'+esc(sub)+'</div>':"")+'</div>'+balancePillHTML()+'</div>';
+}
+function backBtnHTML(fn){return '<button class="iconbtn" onclick="'+fn+'" aria-label="Back">←</button>';}
+function scheduleSummary(h){
+ switch(h.scheduleType){
+  case "WEEKDAYS":{const names=[];const bits=[[1,"Mon"],[2,"Tue"],[4,"Wed"],[8,"Thu"],[16,"Fri"],[32,"Sat"],[64,"Sun"]];bits.forEach(function(p){if(h.weekdaysMask&p[0])names.push(p[1]);});return names.join(" · ")||"Weekdays";}
+  case "WEEKLY":return (h.weeklyTarget||1)+"× per week";
+  case "CUSTOM":return "Every "+(h.customIntervalDays||1)+" day"+((h.customIntervalDays||1)===1?"":"s");
+  case "MONTHLY":return "Monthly · day "+clamp(h.monthlyDay||1,1,28);
+  default:return "Daily";
+ }
+}
+function pointsSummary(h){
+ if(isGood(h))return "+"+fmtInt(Math.max(0,h.rewardPoints||0))+" on completion · −"+fmtInt(Math.max(0,h.missedPenalty||0))+" when missed";
+ const freq=h.penaltyFrequency==="PER_DAY"?"once per day":h.penaltyFrequency==="CUSTOM"?("every "+(h.customIntervalDays===undefined?(h.customPenaltyEvery||1):(h.customPenaltyEvery||1))+"th occurrence"):"per occurrence";
+ return "Avoid +"+fmtInt(Math.max(0,h.avoidanceReward||0))+" · Occur −"+fmtInt(Math.max(0,h.occurrencePenalty||0))+" ("+freq+")";
+}
+function statusOf(h,ed){
+ const c=getComp(h.id,ed);if(c)return c.status==="SKIPPED"?"skipped":"done";
+ if(ed<todayEpoch()&&isScheduledOn(h,ed,skippedSet(h.id)))return "missed";
+ return "";
+}
+function cellStyle(h,ed){
+ const c=getComp(h.id,ed);if(!c||c.status==="SKIPPED")return "";
+ if(isQuantified(h)){const f=clamp((c.value||0)/(h.targetValue||1),0,1);return "background:"+hexA(h.color,0.22+0.78*f);}
+ return "background:"+h.color+";color:#fff";
+}
+function toggleDay(hid,ed){
+ const h=habitById(hid);if(!h)return;
+ if(ed>todayEpoch()){showToast("Future day — not yet");return;}
+ if(isQuantified(h)){openDetail(hid,ed);return;}
+ const existing=getComp(hid,ed);const isDone=existing&&existing.status==="DONE";
+ const delta=setCompleted(hid,ed,!isDone);
+ save();render();
+ toastDelta(delta,hid,!isDone?(isGood(h)?"completed":"avoided"):"undone");
+}
+function toggleToday(hid){toggleDay(hid,todayEpoch());}
+function cycleSort(){
+ const order=["manual","name","streak"];const cur=state.settings.sortMode||"manual";
+ const nxt=order[(order.indexOf(cur)+1)%order.length];state.settings.sortMode=nxt;save();render();
+ showToast("Sort: "+(nxt==="manual"?"Manual order":nxt==="name"?"Name A–Z":"Highest streak"));
+}
+
+/* ---- HOME ---- */
+function habitCardWideHTML(h){
+ const t=todayEpoch();const c=getComp(h.id,t);const doneToday=c&&c.status==="DONE";
+ const streak=computeStreaks(h).current;
+ let cells="";
+ for(let ed=t-83;ed<=t;ed++){
+  const st=statusOf(h,ed);
+  cells+='<button class="cell '+st+(ed===t?" today":"")+'" style="'+cellStyle(h,ed)+'" onclick="toggleDay('+h.id+','+ed+')" title="'+esc(fmtDayLong(ed))+'" aria-label="'+esc(h.name+" "+fmtDayLong(ed)+" "+(st||"not scheduled"))+'"></button>';
+ }
+ const subParts=[];
+ if(h.paused)subParts.push("Paused");
+ subParts.push(scheduleSummary(h));
+ if(streak>0)subParts.push(streak+" day streak");
+ if(isQuantified(h))subParts.push((h.trackType==="COUNT"?"Count":"Measure")+" · target "+h.targetValue+(h.unit?" "+h.unit:""));
+ if(!isGood(h))subParts.push("Bad habit");
+ return '<article class="card habitcard">'
+  +'<div style="display:flex;align-items:center;gap:11px">'
+  +'<button style="display:flex;align-items:center;gap:11px;flex:1;min-width:0;text-align:left" onclick="openDetail('+h.id+')" aria-label="Open '+esc(h.name)+'">'
+  +'<span class="tile" style="background:'+h.color+'">'+esc(h.icon)+'</span>'
+  +'<span style="min-width:0"><span class="hname">'+esc(h.name)+'</span><span class="hsub" style="display:block">'+esc(subParts.join(" · "))+'</span></span></button>'
+  +'<button class="donebtn'+(doneToday?" on":"")+'" style="'+(doneToday?"background:"+h.color+";":"")+'" onclick="toggleToday('+h.id+')" aria-label="Toggle '+esc(h.name)+' today">✓</button>'
+  +'</div><div class="gridcells">'+cells+'</div></article>';
+}
+function habitTableHTML(list){
+ const t=todayEpoch();const days=[t-4,t-3,t-2,t-1,t];
+ let head='<tr><th></th>';days.forEach(function(ed){head+='<th>'+DOW3[fromEpoch(ed).dow]+'<br>'+fromEpoch(ed).d+'</th>';});head+='</tr>';
+ let rows="";
+ list.forEach(function(h){
+  rows+='<tr><td class="hcell"><button onclick="openDetail('+h.id+')" style="font-weight:750;text-align:left">'+esc(h.name)+'</button></td>';
+  days.forEach(function(ed){
+   const st=statusOf(h,ed);const done=st==="done";
+   rows+='<td><button class="tcell '+st+'" style="'+(done?cellStyle(h,ed):"")+'" onclick="toggleDay('+h.id+','+ed+')" aria-label="'+esc(h.name+" "+fmtDayLong(ed)+" "+(st||""))+'">'+(done?"✓":st==="skipped"?"–":"")+'</button></td>';
+  });
+  rows+='</tr>';
+ });
+ return '<div class="card" style="padding:10px 12px"><table class="tbl"><thead>'+head+'</thead><tbody>'+rows+'</tbody></table></div>';
+}
+function habitMonthHTML(h){
+ const t=todayEpoch();const x=fromEpoch(t);const first=epochOf(x.y,x.m,1);const dim=new Date(Date.UTC(x.y,x.m,0)).getUTCDate();
+ const blanks=(fromEpoch(first).dow+6)%7;let cells="";
+ for(let i=0;i<blanks;i++)cells+='<span class="mcell blank"></span>';
+ let doneCount=0;
+ for(let d=1;d<=dim;d++){
+  const ed=epochOf(x.y,x.m,d);const st=statusOf(h,ed);if(st==="done")doneCount++;
+  cells+='<button class="mcell '+st+(ed===t?" today":"")+'" style="'+(st==="done"?cellStyle(h,ed):"")+'" onclick="toggleDay('+h.id+','+ed+')" aria-label="'+esc(h.name+" "+fmtDayLong(ed))+'">'+d+'</button>';
+ }
+ return '<article class="card habitcard"><div style="display:flex;align-items:center;gap:10px">'
+  +'<button style="display:flex;align-items:center;gap:10px;flex:1;text-align:left;min-width:0" onclick="openDetail('+h.id+')">'
+  +'<span class="tile" style="background:'+h.color+';width:38px;height:38px;min-width:38px;font-size:18px;border-radius:11px">'+esc(h.icon)+'</span>'
+  +'<span><span class="hname" style="font-size:15.5px">'+esc(h.name)+'</span><span class="hsub" style="display:block">'+doneCount+' done this month</span></span></button></div>'
+  +'<div class="dayhead" style="margin-top:12px"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>'
+  +'<div class="monthgrid" style="margin-top:0">'+cells+'</div></article>';
+}
+function renderHome(){
+ const list=visibleHabits();const mode=state.settings.homeMode||"wide";const t=todayEpoch();
+ let h=topbarHTML('<button class="iconbtn" onclick="goSettings()" aria-label="Settings">⚙</button>',"","");
+ h+='<div class="row2"><button class="monthpill" onclick="goCalendar('+t+',\'home\')" aria-label="Open calendar">'+esc(fmtMonth(t))+' ▾</button><span class="sp"></span>'
+  +'<button class="iconbtn" onclick="cycleSort()" aria-label="Change sort order" title="Sort">⇅</button>'
+  +'<button class="iconbtn" onclick="goGraph()" aria-label="Open progress graph" title="Graph"><svg width="21" height="21" viewBox="0 0 24 24" fill="none"><polyline points="3,19 8,12 12,15 16,7 21,9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'
+  +'<button class="iconbtn plus" onclick="openNewHabit()" aria-label="Add habit">+</button></div>';
+ if(state.categories.length>1){
+  h+='<div class="chips"><button class="chip'+(homeCatFilter===0?" sel":"")+'" onclick="homeCatFilter=0;render()">All</button>';
+  state.categories.forEach(function(c){h+='<button class="chip'+(homeCatFilter===c.id?" sel":"")+'" onclick="homeCatFilter='+c.id+';render()">'+esc(c.name)+'</button>';});
+  h+='</div>';
+ }
+ if(list.length===0){
+  h+='<div class="card empty"><div class="et">No habits yet</div>Tap + to add your first habit, or reset the sample data in Settings.<br><button class="bigbtn" style="max-width:260px" onclick="openNewHabit()">Add Habit</button></div>';
+ }else if(mode==="table"){h+=habitTableHTML(list);}
+ else if(mode==="month"){list.forEach(function(hb){h+=habitMonthHTML(hb);});}
+ else{list.forEach(function(hb){h+=habitCardWideHTML(hb);});}
+ const sw=[["wide","▦","Wide cards"],["table","☰","Last 5 days"],["month","▥","Month grid"]];
+ h+='<nav class="fswitch" aria-label="Home view">';
+ sw.forEach(function(s){h+='<button class="'+(mode===s[0]?"sel":"")+'" onclick="setHomeMode(\''+s[0]+'\')" aria-label="'+s[2]+'" title="'+s[2]+'">'+s[1]+'</button>';});
+ h+='</nav>';
+ return h;
+}
+function setHomeMode(m){state.settings.homeMode=m;save();render();}
+
+/* ---- DETAIL ---- */
+function skipTodayToggle(hid){
+ const h=habitById(hid);const t=todayEpoch();const c=getComp(hid,t);
+ if(c&&c.status==="SKIPPED"){delete state.completions[compKey(hid,t)];}
+ else if(!c){state.completions[compKey(hid,t)]={habitId:hid,epochDay:t,status:"SKIPPED",value:0,completedAt:Date.now()};}
+ else return;
+ save();render();showToast(h.name+(c&&c.status==="SKIPPED"?" skip removed":" skipped today"));
+}
+function detailValueSave(mode){
+ const h=habitById(detailId);if(!h)return;
+ let v;
+ if(mode==="clear"){v=0;}
+ else if(mode==="target"){v=h.targetValue;}
+ else if(mode==="plus1"){const c=getComp(h.id,detailSelEd);v=(c&&c.status!=="SKIPPED"?c.value:0)+1;}
+ else{const raw=document.getElementById("detailValue").value;v=parseFloat(raw);if(Number.isNaN(v)||v<0){showToast("Enter a value of 0 or more");return;}}
+ const delta=setValue(h.id,detailSelEd,v);render();
+ toastDelta(delta,h.id,mode==="clear"?"cleared":"value saved");
+}
+function detailOccurrence(kind){
+ const h=habitById(detailId);const t=todayEpoch();let d=0;
+ if(kind==="avoid"){const c=getComp(h.id,t);const isDone=c&&c.status==="DONE";d=setCompleted(h.id,t,!isDone);render();toastDelta(d,h.id,!isDone?"avoided":"avoid undone");return;}
+ if(kind==="occur"){d=recordOccurrence(h.id,t);render();toastDelta(d,h.id,"occurrence recorded");return;}
+ if(kind==="undoOccur"){d=undoOccurrence(h.id,t);render();toastDelta(d,h.id,"occurrence undone");return;}
+}
+function moveHabit(hid,dir){
+ const list=state.habits.slice().sort(function(a,b){return a.sortOrder-b.sortOrder||a.id-b.id;});
+ const i=list.findIndex(function(x){return x.id===hid;});const j=i+dir;
+ if(i<0||j<0||j>=list.length)return;
+ const a=list[i],b=list[j];const tmp=a.sortOrder;a.sortOrder=b.sortOrder;b.sortOrder=tmp;
+ save();render();
+}
+function archiveToggle(hid){
+ const h=habitById(hid);h.archived=!h.archived;save();showToast(h.name+(h.archived?" archived":" restored"));goHome();
+}
+function deleteHabit(hid){
+ const h=habitById(hid);if(!h)return;
+ state.habits=state.habits.filter(function(x){return x.id!==hid;});
+ for(const k in state.completions)if(state.completions[k].habitId===hid)delete state.completions[k];
+ state.events=state.events.filter(function(e){return e.habitId!==hid;});
+ save();showToast(h.name+" deleted — transactions kept in history");goHome();
+}
+function renderDetail(){
+ const h=habitById(detailId);
+ if(!h)return renderHome();
+ const t=todayEpoch();const st=computeStreaks(h);
+ const sched30=scheduledDays(h,t-29,t,skippedSet(h.id));
+ let done30=0;sched30.forEach(function(ed){if(dayIsDoneForPct(h,ed))done30++;});
+ const pct=sched30.length?Math.round(100*done30/sched30.length):0;
+ const todayC=getComp(h.id,t);const doneToday=todayC&&todayC.status==="DONE";
+ let hHTML=topbarHTML(backBtnHTML("goHome()"),h.name,scheduleSummary(h));
+ let action="";
+ if(isQuantified(h)){
+  const selC=getComp(h.id,detailSelEd);const selVal=selC&&selC.status!=="SKIPPED"?selC.value:0;
+  const frac=h.targetValue>0?clamp(selVal/h.targetValue,0,1):0;
+  action='<div class="card" style="padding:16px;margin-top:14px">'
+   +'<div style="display:flex;align-items:center;gap:8px"><button class="smallbtn" onclick="detailSelEd--;render()" aria-label="Previous day">←</button>'
+   +'<div style="flex:1;text-align:center;font-weight:800;font-size:14.5px">'+esc(fmtDayLong(detailSelEd))+(detailSelEd===t?" · Today":"")+'</div>'
+   +'<button class="smallbtn" onclick="if(detailSelEd<todayEpoch()){detailSelEd++;render();}" aria-label="Next day">→</button></div>'
+   +'<input class="field" id="detailValue" type="number" inputmode="decimal" step="any" min="0" value="'+(selVal?esc(String(selVal)):"")+'" placeholder="'+esc(h.targetValue+" "+(h.unit||""))+'">'
+   +'<div class="progress"><div style="width:'+Math.round(frac*100)+'%;background:'+h.color+'"></div></div>'
+   +'<div class="hint">'+esc(selVal+" / "+h.targetValue+(h.unit?" "+h.unit:"")+" · "+Math.round(frac*100)+"% of target")+'</div>'
+   +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="smallbtn sel" onclick="detailValueSave(\'save\')">Save value</button>'
+   +'<button class="smallbtn" onclick="detailValueSave(\'plus1\')">+1</button>'
+   +'<button class="smallbtn" onclick="detailValueSave(\'target\')">Set target</button>'
+   +'<button class="smallbtn" onclick="detailValueSave(\'clear\')">Clear / undo</button></div></div>';
+ }else if(isGood(h)){
+  action='<div class="card" style="padding:16px;margin-top:14px">'
+   +'<button class="bigbtn" style="margin-top:0" onclick="toggleToday('+h.id+')">'+(doneToday?("Undo today (−"+fmtInt(Math.max(0,h.rewardPoints||0))+" if rewarded)"):(h.rewardPoints?("Done today (+"+fmtInt(h.rewardPoints)+")"):"Done today"))+'</button>'
+   +'<div class="hint">Reward is paid once per completion. Undo reverses the exact amount paid.</div></div>';
+ }else{
+  const occ=eventsOn(h.id,t).length;
+  action='<div class="card" style="padding:16px;margin-top:14px">'
+   +'<button class="bigbtn" style="margin-top:0" onclick="detailOccurrence(\'avoid\')">'+(doneToday?"Undo avoided today":"Mark avoided today"+(h.avoidanceReward?" (+"+fmtInt(h.avoidanceReward)+")":""))+'</button>'
+   +'<button class="btn2" onclick="detailOccurrence(\'occur\')">Record occurrence'+(h.occurrencePenalty?" (−"+fmtInt(h.occurrencePenalty)+", "+esc(h.penaltyFrequency==="PER_DAY"?"once per day":h.penaltyFrequency==="CUSTOM"?"every "+(h.customPenaltyEvery||1)+"th":"each time")+")":"")+'</button>'
+   +'<div class="hint">Occurrences today: '+occ+'. Occurrences are only counted when you record them — never assumed.</div>'
+   +(occ?'<button class="smallbtn" style="margin-top:10px" onclick="detailOccurrence(\'undoOccur\')">Undo last occurrence</button>':"")
+   +'</div>';
+ }
+ const skipped=todayC&&todayC.status==="SKIPPED";
+ let cells="";
+ for(let ed=t-89;ed<=t;ed++){const s2=statusOf(h,ed);cells+='<button class="cell '+s2+(ed===t?" today":"")+'" style="'+cellStyle(h,ed)+'" onclick="toggleDay('+h.id+','+ed+')" title="'+esc(fmtDayLong(ed))+'" aria-label="'+esc(h.name+" "+fmtDayLong(ed))+'"></button>';}
+ hHTML+='<div class="card" style="padding:16px;margin-top:12px"><div style="display:flex;gap:13px;align-items:center">'
+  +'<span class="tile" style="background:'+h.color+'">'+esc(h.icon)+'</span>'
+  +'<div style="min-width:0"><div class="hname" style="font-size:16px;font-weight:600">'+esc(h.name)+'</div>'
+  +'<div class="hsub">'+esc(isGood(h)?"Good habit":"Bad habit")+(categoryName(h)?" · "+esc(categoryName(h)):"")+(h.paused?" · Paused":h.archived?" · Archived":"")+'</div>'
+  +(h.description?'<div class="hsub" style="color:var(--text);margin-top:5px">'+esc(h.description)+'</div>':"")
+  +'<div class="hsub" style="margin-top:5px">'+esc(pointsSummary(h))+'</div></div></div>'
+  +'<div class="kv"><div class="kbox"><div class="kn">'+st.current+'</div><div class="kl">Current streak</div></div>'
+  +'<div class="kbox"><div class="kn">'+st.best+'</div><div class="kl">Best streak</div></div>'
+  +'<div class="kbox"><div class="kn">'+pct+'%</div><div class="kl">Last 30 scheduled</div></div></div></div>';
+ hHTML+=action;
+ hHTML+='<div class="card" style="padding:16px;margin-top:14px"><div style="font-weight:800;font-size:15px">Last 90 days</div><div class="gridcells" style="margin-top:12px">'+cells+'</div>'
+  +'<div class="hint">Tap a day to mark / undo it. Count and Measure days open the value entry above.</div></div>';
+ const rowBtns='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">'
+  +'<button class="smallbtn sel" onclick="openEditHabit('+h.id+')">Edit habit</button>'
+  +'<button class="smallbtn" onclick="goCalendar('+t+',\'detail\')">Calendar</button>'
+  +(skipped?'<button class="smallbtn" onclick="skipTodayToggle('+h.id+')">Remove today skip</button>':'<button class="smallbtn" onclick="skipTodayToggle('+h.id+')">Skip today</button>')
+  +'<button class="smallbtn" onclick="moveHabit('+h.id+',-1)" aria-label="Move up">↑ Order</button>'
+  +'<button class="smallbtn" onclick="moveHabit('+h.id+',1)" aria-label="Move down">↓ Order</button>'
+  +'<button class="smallbtn" onclick="archiveToggle('+h.id+')">'+(h.archived?"Restore":"Archive")+'</button></div>';
+ hHTML+=rowBtns;
+ if(detailSelEd!==t||true){}
+ hHTML+='<button class="btn-danger" onclick="confirmDeleteHabit('+h.id+')">'+(deleteArmedId===h.id?"Tap again to delete this habit forever":"Delete habit")+'</button>';
+ hHTML+='<div class="hint">Deleting a habit removes its days and occurrences. Its past transactions stay in Balance history with its name.</div>';
+ return hHTML;
+}
+function confirmDeleteHabit(hid){
+ if(deleteArmedId===hid){deleteHabit(hid);return;}
+ deleteArmedId=hid;render();showToast("Tap Delete again to confirm");
+}
+
+/* ---- GRAPH ---- */
+function smoothPath(pts){
+ if(pts.length<2)return pts.length?("M"+pts[0].x+","+pts[0].y):"";
+ let d="M"+pts[0].x+","+pts[0].y;
+ for(let i=0;i<pts.length-1;i++){
+  const p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
+  const c1x=p1.x+(p2.x-p0.x)/6,c1y=p1.y+(p2.y-p0.y)/6;
+  const c2x=p2.x-(p3.x-p1.x)/6,c2y=p2.y-(p3.y-p1.y)/6;
+  d+="C"+c1x.toFixed(1)+","+c1y.toFixed(1)+" "+c2x.toFixed(1)+","+c2y.toFixed(1)+" "+p2.x.toFixed(1)+","+p2.y.toFixed(1);
+ }
+ return d;
+}
+function renderGraph(){
+ const t=todayEpoch();
+ let hHTML=topbarHTML(backBtnHTML("goHome()"),"Overall Progress","");
+ let days=graphRange;
+ const habits=allActiveHabits().filter(function(x){return !x.paused;});
+ if(graphRange==="all"){
+  let earliest=t-29;habits.forEach(function(x){earliest=Math.min(earliest,effectiveStartEd(x));});
+  days=clamp(t-earliest+1,30,365);
+ }
+ const chips=[[30,"30D"],[90,"90D"],["all","All"]];
+ hHTML+='<div class="chips" style="margin-top:14px">';
+ chips.forEach(function(c){hHTML+='<button class="chip'+(graphRange===c[0]?" sel":"")+'" onclick="graphRange='+(c[0]==="all"?"\'all\'":c[0])+';render()">'+c[1]+'</button>';});
+ hHTML+='</div>';
+ if(habits.length===0){
+  hHTML+='<div class="card empty"><div class="et">Nothing to graph yet</div>Add a habit and mark some days, then progress will appear here.</div>';
+  return hHTML;
+ }
+ const series=habits.map(function(x){return seriesFor(x,t,days);});
+ const overall=[];
+ for(let i=0;i<days;i++){let sum=0,n=0;series.forEach(function(s){if(s[i]!==null&&s[i]!==undefined){sum+=s[i];n++;}});overall.push(n?Math.round(sum/n*10)/10:null);}
+ const W=360,H=215,L=34,R=14,Tp=14,B=26;
+ const iw=W-L-R,ih=H-Tp-B;
+ function lineFor(arr,color,width,opacity){
+  const pts=[];
+  for(let i=0;i<arr.length;i++){if(arr[i]===null||arr[i]===undefined)continue;pts.push({x:L+iw*(days<=1?0:i/(days-1)),y:Tp+ih*(1-arr[i]/100)});}
+  if(pts.length<1)return "";
+  const path=pts.length===1?("M"+pts[0].x+","+pts[0].y+"L"+(pts[0].x+0.1)+","+pts[0].y):smoothPath(pts);
+  const last=pts[pts.length-1];
+  return '<path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="'+width+'" stroke-linecap="round" opacity="'+(opacity||1)+'"/>'
+       + '<circle cx="'+last.x+'" cy="'+last.y+'" r="'+(width>3?4:3.2)+'" fill="'+color+'"/>';
+ }
+ const startEd=t-days+1,midEd=t-Math.floor(days/2);
+ let svg='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="Progress graph" style="display:block">';
+ [0,0.5,1].forEach(function(f){
+  const y=Tp+ih*(1-f);
+  svg+='<line x1="'+L+'" y1="'+y+'" x2="'+(W-R)+'" y2="'+y+'" stroke="rgba(148,163,184,.25)" stroke-width="1"/>'
+     +'<text x="'+(L-6)+'" y="'+(y+4)+'" text-anchor="end" font-size="11" fill="currentColor" opacity=".65">'+(f*100)+'%</text>';
+ });
+ habits.forEach(function(x,i){svg+=lineFor(series[i],x.color,2.4,0.95);});
+ svg+=lineFor(overall,state.settings.darkMode?"#ffffff":"#0f172a",3.6,1);
+ svg+='<text x="'+L+'" y="'+(H-6)+'" font-size="11" fill="currentColor" opacity=".65">'+esc(MON3[fromEpoch(startEd).m-1])+'</text>'
+    +'<text x="'+(L+iw/2)+'" y="'+(H-6)+'" text-anchor="middle" font-size="11" fill="currentColor" opacity=".65">'+esc(MON3[fromEpoch(midEd).m-1])+'</text>'
+    +'<text x="'+(W-R)+'" y="'+(H-6)+'" text-anchor="end" font-size="11" fill="currentColor" opacity=".65">Today</text>';
+ svg+='</svg>';
+ hHTML+='<div class="card" style="padding:14px 10px 8px;color:var(--text)">'+svg+'</div>';
+ hHTML+='<div class="hint" style="text-align:center;margin-top:10px">Higher is better. Bad habits show days avoided %.</div>';
+ hHTML+='<div class="card" style="padding:6px 16px;margin-top:12px">';
+ function legendRow(label,color,arr,hid,streakVal){
+  let last=null;for(let i=arr.length-1;i>=0;i--){if(arr[i]!==null&&arr[i]!==undefined){last=arr[i];break;}}
+  const inner='<span class="swatch" style="background:'+color+'"></span><span style="font-weight:750;flex:1;min-width:0">'+esc(label)+'</span>'
+   +'<span style="color:var(--muted);font-size:13px">'+(last===null?"—":Math.round(last)+"%")+(streakVal!=null?" · "+streakVal+" day":"")+'</span>';
+  return hid?('<button class="legendrow" onclick="openDetail('+hid+')">'+inner+'</button>'):('<div class="legendrow">'+inner+'</div>');
+ }
+ hHTML+=legendRow("Overall",state.settings.darkMode?"#ffffff":"#0f172a",overall,null,null);
+ habits.forEach(function(x,i){hHTML+=legendRow(x.name,x.color,series[i],x.id,computeStreaks(x).current);});
+ hHTML+='</div>';
+ return hHTML;
+}
+
+/* ---- SETTINGS & sub-screens ---- */
+function txLabel(type){
+ const m={GOOD_COMPLETION_REWARD:"Good habit reward",GOOD_MISSED_PENALTY:"Missed penalty",BAD_AVOIDANCE_REWARD:"Avoidance reward",BAD_OCCURRENCE_PENALTY:"Occurrence penalty",AUTO_NEGATIVE_CHARGE:"Automatic negative-balance charge",MANUAL_CORRECTION:"Manual correction"};
+ return m[type]||type;
+}
+function renderSettings(){
+ const b=balance();
+ let earned=0,deducted=0;
+ state.transactions.forEach(function(t){if(t.points>0)earned+=t.points;else deducted+=-t.points;});
+ let h=topbarHTML(backBtnHTML("goHome()"),"Settings","");
+ const nextAt=state.settings.nextChargeTimestamp;
+ const inNeg=b<0;
+ h+='<div class="card" style="padding:17px 18px;margin-top:12px">'
+  +'<div style="font-size:12px;font-weight:850;letter-spacing:1.6px;color:var(--muted)">BALANCE</div>'
+  +'<div style="font-size:24px;font-weight:600;margin-top:5px" class="'+(b<0?"negp":"")+'">'+fmtInt(b)+' <span style="font-size:15px;color:var(--muted);font-weight:650">points</span></div>'
+  +'<div class="hsub" style="margin-top:5px">Earned '+fmtInt(earned)+' · Deducted '+fmtInt(deducted)
+  +(inNeg?(" · Next −25 charge "+(nextAt?("in "+countdownText(nextAt-Date.now())):"due soon")):"")+'</div>'
+  +'<button class="setrow" style="padding:14px 0 0;border-top:0" onclick="go(\'manual\')"><span>Manual correction</span><span class="chev">›</span></button>'
+  +'<button class="setrow" style="padding:12px 0 0" onclick="go(\'history\')"><span>Transaction history</span><span class="chev">›</span></button></div>';
+ h+='<div class="card" style="margin-top:14px;padding:4px 0">'
+  +'<button class="setrow" onclick="go(\'categories\')"><span>Categories</span><span class="hsub">'+state.categories.length+'</span><span class="chev">›</span></button>'
+  +'<button class="setrow" onclick="go(\'reminders\')"><span>Reminders</span><span class="hsub">'+state.habits.filter(function(x){return x.reminderEnabled;}).length+' on</span><span class="chev">›</span></button>'
+  +'<button class="setrow" onclick="toggleDark()" aria-label="Toggle dark mode"><span>Dark mode</span><span style="margin-left:auto" class="hsub">'+(state.settings.darkMode?"On":"Off")+'</span><span class="switch'+(state.settings.darkMode?" on":"")+'" role="switch" aria-checked="'+state.settings.darkMode+'"></span></button>'
+  +'</div>';
+ h+='<div class="card" style="margin-top:14px;padding:4px 0">'
+  +'<button class="setrow" onclick="exportJSON()"><span>Export data (JSON)</span><span class="chev">›</span></button>'
+  +'<label class="setrow" style="cursor:pointer"><span>Import data (JSON)</span><span class="chev">›</span><input type="file" accept=".json,application/json" style="display:none" onchange="importJSON(this)"></label>'
+  +'<button class="setrow" onclick="exportCSV()"><span>Export transactions (CSV)</span><span class="chev">›</span></button>'
+  +'</div>';
+ h+='<div class="card" style="margin-top:14px;padding:4px 0;border-color:rgba(239,68,68,.45)"><button class="setrow" onclick="resetArmed=false;go(\'reset\')"><span style="color:#f87171;font-weight:800">Reset App</span><span class="hsub" style="margin-left:auto">Erase all data · asks twice</span><span class="chev">›</span></button></div>';
+ h+='<div class="footer-note">Your data stays in this browser only.<br>LevelUp Web matches the Android v3.5.0 screens. Web data is separate from the Android app — use Export/Import JSON to back up or move this web data.</div>';
+ return h;
+}
+function countdownText(ms){
+ if(ms<=0)return "due now";const s=Math.floor(ms/1000);const d=Math.floor(s/86400),hh=Math.floor((s%86400)/3600),mm=Math.floor((s%3600)/60);
+ if(d>0)return d+"d "+hh+"h";if(hh>0)return hh+"h "+mm+"m";if(mm>0)return mm+"m";return s+"s";
+}
+function toggleDark(){state.settings.darkMode=!state.settings.darkMode;save();applyTheme();render();}
+function applyTheme(){document.body.classList.toggle("light",!state.settings.darkMode);}
+function applyManual(){
+ const raw=document.getElementById("manualAmount").value;const amt=parsePoints(raw);
+ if(amt===null||amt===0){showToast("Enter a non-zero points amount");return;}
+ const desc=(document.getElementById("manualDesc").value||"Manual correction").trim()||"Manual correction";
+ const tx=appendTx({referenceKey:"manual:"+Date.now()+":"+state.nextTxId,type:"MANUAL_CORRECTION",habitId:null,habitName:"",points:amt,epochDay:todayEpoch(),occurredAt:Date.now(),description:desc});
+ processPending();save();
+ if(tx){showToast((amt>0?"Added ":"Deducted ")+fmtInt(Math.abs(amt))+" points");go("settings");}
+}
+function renderManual(){
+ let h=topbarHTML(backBtnHTML("goSettings()"),"Manual correction","");
+ h+='<div class="card" style="padding:16px;margin-top:12px"><div class="hint" style="margin-top:0">A manual correction appends a new transaction. History is never edited or deleted, and Balance always equals the sum of all transactions.</div>'
+  +'<div class="flabel">Points (use − for a deduction)</div><input class="field" id="manualAmount" type="number" step="1" placeholder="e.g. 50 or -20">'
+  +'<div class="flabel">Description</div><input class="field" id="manualDesc" type="text" placeholder="Manual correction" maxlength="120">'
+  +'<button class="bigbtn" onclick="applyManual()">Apply correction</button>'
+  +'<div class="hint">Current balance: <b>'+fmtInt(balance())+'</b> points</div></div>';
+ return h;
+}
+function renderHistory(){
+ let h=topbarHTML(backBtnHTML("goSettings()"),"Transaction history","");
+ const list=state.transactions.slice().sort(function(a,b){return b.occurredAt-a.occurredAt||b.id-a.id;});
+ if(list.length===0){h+='<div class="card empty" style="margin-top:14px"><div class="et">No transactions yet</div>Completing a habit, missing one, or a manual correction will appear here.</div>';return h;}
+ h+='<div class="card" style="margin-top:14px;padding:4px 0">';
+ list.slice(0,300).forEach(function(t){
+  const d=new Date(t.occurredAt);
+  const when=fmtDayShort(t.epochDay)+" · "+d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+  h+='<div class="txrow"><span style="width:38px;height:38px;min-width:38px;border-radius:11px;background:'+(t.points>=0?"rgba(52,211,153,.16)":"rgba(239,68,68,.15)")+';display:flex;align-items:center;justify-content:center;font-weight:900" class="'+(t.points>=0?"pos":"negp")+'">'+(t.points>=0?"+":"−")+'</span>'
+   +'<span style="min-width:0"><span style="display:block;font-weight:700;font-size:14px">'+esc(t.description||txLabel(t.type))+'</span><span style="display:block;color:var(--muted);font-size:12px;margin-top:2px">'+esc(txLabel(t.type))+(t.habitName?" · "+esc(t.habitName):"")+' · '+esc(when)+'</span></span>'
+   +'<span class="txpts '+(t.points>=0?"pos":"negp")+'">'+fmtSigned(t.points)+'</span></div>';
+ });
+ h+='</div><div class="hint" style="text-align:center">Showing newest first'+(list.length>300?" · "+list.length+" transactions total":"")+'</div>';
+ return h;
+}
+function renderCategories(){
+ let h=topbarHTML(backBtnHTML("goSettings()"),"Categories","");
+ h+='<div class="card" style="padding:16px;margin-top:12px"><div class="flabel" style="margin-top:0">New category name</div>'
+  +'<input class="field" id="catName" type="text" maxlength="40" placeholder="e.g. Health">'
+  +'<div class="flabel">Colour</div><div class="dots">'
+  +COLORS.slice(0,6).concat(COLORS.slice(8,10)).map(function(c){return '<button class="dot'+(catColorHex===c.hex?" sel":"")+'" style="background:'+c.hex+'" onclick="catColorHex=\''+c.hex+'\';render()" aria-label="'+esc(c.name)+'"></button>';}).join("")
+  +'</div><button class="bigbtn" onclick="addCategory()">Add category</button></div>';
+ h+='<div class="card" style="margin-top:14px;padding:4px 0">';
+ if(state.categories.length===0)h+='<div class="empty">No categories</div>';
+ state.categories.forEach(function(c){
+  const n=state.habits.filter(function(x){return x.categoryId===c.id;}).length;
+  h+='<div class="setrow"><span style="width:16px;height:16px;border-radius:99px;background:'+c.hex+';min-width:16px"></span><span>'+esc(c.name)+'</span><span class="hsub">'+n+' habit'+(n===1?"":"s")+'</span>'
+   +'<button class="smallbtn" style="margin-left:auto;color:#f87171" onclick="deleteCategory('+c.id+')">'+(catArmedId===c.id?"Tap again to delete":"Delete")+'</button></div>';
+ });
+ h+='</div><div class="hint">Deleting a category moves its habits to No category. Habit history is untouched.</div>';
+ return h;
+}
+function addCategory(){
+ const inp=document.getElementById("catName");const name=(inp.value||"").trim();
+ if(!name){showToast("Enter a category name");return;}
+ state.categories.push({id:state.nextCategoryId++,name:name,hex:catColorHex});save();render();showToast("Category added");
+}
+function deleteCategory(cid){
+ if(catArmedId!==cid){catArmedId=cid;render();showToast("Tap Delete again to confirm");return;}
+ catArmedId=null;
+ state.categories=state.categories.filter(function(c){return c.id!==cid;});
+ state.habits.forEach(function(x){if(x.categoryId===cid)x.categoryId=0;});
+ if(homeCatFilter===cid)homeCatFilter=0;
+ save();render();
+}
+function notifyPermissionText(){
+ if(!("Notification" in window))return "Browser notifications are not supported in this browser.";
+ if(Notification.permission==="granted")return "Browser notifications are on for this browser.";
+ if(Notification.permission==="denied")return "Browser notifications are blocked. Allow notifications for this site in your browser settings to hear reminders here.";
+ return "Browser notifications are not enabled yet.";
+}
+function enableNotifications(){
+ if(!("Notification" in window)){showToast("Notifications are not supported in this browser");return;}
+ Notification.requestPermission().then(function(p){render();showToast(p==="granted"?"Browser notifications on":"Browser notifications not enabled");});
+}
+function toggleReminder(hid){
+ const h=habitById(hid);h.reminderEnabled=!h.reminderEnabled;save();render();
+ if(h.reminderEnabled&&("Notification" in window)&&Notification.permission==="default")enableNotifications();
+}
+function renderReminders(){
+ let h=topbarHTML(backBtnHTML("goSettings()"),"Reminders","");
+ h+='<div class="card" style="padding:16px;margin-top:12px"><div style="font-weight:850">Browser reminders — honest limits</div>'
+  +'<div class="hint">'+esc(notifyPermissionText())+' Reminders fire only while this webapp/tab is open (or the browser still runs it in the background). The web version has no Android-style alarms and cannot wake a closed browser — the Android app keeps its own alarms.<br><br>Reminder times are per habit, edited in the habit form.</div>'
+  +'<button class="btn2" onclick="enableNotifications()">Enable browser notifications</button></div>';
+ h+='<div class="card" style="margin-top:14px;padding:4px 0">';
+ const list=state.habits.slice().sort(function(a,b){return a.sortOrder-b.sortOrder;});
+ if(list.length===0)h+='<div class="empty">No habits</div>';
+ list.forEach(function(x){
+  h+='<div class="setrow"><span>'+esc(x.name)+'<span class="hsub" style="display:block;font-weight:500">'+(x.reminderEnabled?("Reminder "+fmtTimeOfDay(x.reminderMinutes||450)):"No reminder")+'</span></span>'
+   +'<button class="switch'+(x.reminderEnabled?" on":"")+'" onclick="toggleReminder('+x.id+')" role="switch" aria-checked="'+x.reminderEnabled+'" aria-label="Reminder for '+esc(x.name)+'"></button></div>';
+ });
+ h+='</div>';
+ return h;
+}
+function checkDueReminders(){
+ if(!("Notification" in window)||Notification.permission!=="granted")return;
+ const now=new Date();const mins=now.getHours()*60+now.getMinutes();const t=todayEpoch();
+ let seen={};try{seen=JSON.parse(localStorage.getItem("levelup-web-notified")||"{}");}catch(e){seen={};}
+ let changed=false;
+ state.habits.forEach(function(x){
+  if(!x.reminderEnabled||x.archived)return;
+  if((x.reminderMinutes||450)!==mins)return;
+  const key=x.id+":"+t+":"+mins;if(seen[key])return;
+  seen[key]=1;changed=true;
+  try{new Notification("LevelUp — "+x.name,{body:"Reminder: "+x.name+" ("+fmtTimeOfDay(mins)+")",tag:"levelup-"+x.id+"-"+t});}catch(e){}
+ });
+ if(changed){try{localStorage.setItem("levelup-web-notified",JSON.stringify(seen));}catch(e){}}
+}
+function renderReset(){
+ let h=topbarHTML(backBtnHTML("goSettings()"),"Reset App","");
+ if(!resetArmed){
+  h+='<div class="card" style="padding:18px;margin-top:14px"><div style="font-size:17px;font-weight:850">Erase everything in the webapp?</div>'
+   +'<div class="hint" style="font-size:13.5px">This permanently deletes all web habits, completion history, categories, notes, Balance points and transactions stored in this browser, and returns to a fresh empty app. The Android app and its data are not touched. Export JSON first if you want a backup.</div>'
+   +'<button class="btn2" onclick="resetArmed=true;render()">I understand — continue</button></div>';
+ }else{
+  h+='<div class="card" style="padding:18px;margin-top:14px;border-color:rgba(239,68,68,.6)"><div style="font-size:17px;font-weight:850;color:#f87171">Final confirmation</div>'
+   +'<div class="hint" style="font-size:13.5px">Tap “Erase everything” to permanently delete all LevelUp Web data in this browser. This cannot be undone.</div>'
+   +'<button class="btn-danger" onclick="doReset()">Erase everything</button>'
+   +'<button class="btn2" onclick="resetArmed=false;render()">Cancel</button></div>';
+ }
+ return h;
+}
+function doReset(){
+ state=freshState(true);state.notes={};save();applyTheme();
+ detailId=null;homeCatFilter=0;resetArmed=false;deleteArmedId=null;catArmedId=null;
+ go("home");showToast("LevelUp Web reset — fresh start");
+}
+function downloadBlob(content,type,filename){
+ const blob=new Blob([content],{type:type});const url=URL.createObjectURL(blob);
+ const a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();
+ setTimeout(function(){URL.revokeObjectURL(url);a.remove();},400);
+}
+function exportJSON(){downloadBlob(JSON.stringify(state,null,2),"application/json","levelup-web-backup.json");showToast("Web data exported as JSON");}
+function exportCSV(){
+ let rows=[["type","habit","points","epochDay","date","occurredAt","description"]];
+ state.transactions.slice().sort(function(a,b){return a.occurredAt-b.occurredAt;}).forEach(function(t){
+  rows.push([t.type,'"'+String(t.habitName||"").replace(/"/g,'""')+'"',t.points,t.epochDay,fmtDayShort(t.epochDay),new Date(t.occurredAt).toISOString(),'"'+String(t.description||"").replace(/"/g,'""')+'"']);
+ });
+ downloadBlob(rows.map(function(r){return r.join(",");}).join("\n"),"text/csv","levelup-transactions.csv");showToast("Transactions exported");
+}
+function importJSON(input){
+ const f=input.files&&input.files[0];if(!f)return;
+ const reader=new FileReader();
+ reader.onload=function(){
+  try{
+   const p=JSON.parse(reader.result);
+   if(!p||p.version!==1||!Array.isArray(p.habits)||!Array.isArray(p.transactions))throw new Error("bad format");
+   const d=freshState(true);
+   state=Object.assign(d,p);
+   if(!state.settings)state.settings=d.settings;
+   if(!state.completions)state.completions={};
+   if(!state.events)state.events=[];
+   if(!state.categories||!state.categories.length)state.categories=d.categories;
+   if(!state.notes)state.notes={};
+   state.habits.forEach(function(x){["rewardPoints","missedPenalty","avoidanceReward","occurrencePenalty"].forEach(function(k){if(typeof x[k]!=="number")x[k]=0;});});
+   processPending();save();applyTheme();homeCatFilter=0;detailId=null;go("home");showToast("Web data imported");
+  }catch(e){showToast("Import failed — choose a LevelUp Web JSON backup");}
+  input.value="";
+ };
+ reader.readAsText(f);
+}
+
+/* ---- CALENDAR ---- */
+function calCellHTML(ed){
+ const x=fromEpoch(ed);const chosen=ed===calSelEd;const t=todayEpoch();
+ let bg="";let doneHabit=null;
+ allActiveHabits().forEach(function(h){if(!doneHabit&&statusOf(h,ed)==="done")doneHabit=h;});
+ if(doneHabit)bg="background:"+doneHabit.color+";color:#fff";
+ return '<button class="mcell'+(chosen?" today":"")+'" style="'+bg+(chosen&&doneHabit?";outline:2px solid var(--purple)":"")+'" onclick="calSelEd='+ed+';render()" aria-label="'+esc(fmtDayLong(ed))+'">'+x.d+'</button>';
+}
+function calMove(dir){
+ const x=fromEpoch(calMonthEd);let y=x.y,m=x.m+dir;
+ if(m<1){m=12;y--;}if(m>12){m=1;y++;}
+ calMonthEd=epochOf(y,m,1);render();
+}
+function renderCalendar(){
+ const x=fromEpoch(calMonthEd);const first=calMonthEd;const dim=new Date(Date.UTC(x.y,x.m,0)).getUTCDate();
+ const blanks=(fromEpoch(first).dow+6)%7;
+ let h=topbarHTML(backBtnHTML(calFrom==="detail"?"go('detail')":"goHome()"),"Calendar","");
+ h+='<div style="display:flex;align-items:center;gap:8px;margin-top:14px"><button class="iconbtn" onclick="calMove(-1)" aria-label="Previous month">‹</button>'
+  +'<div style="flex:1;text-align:center;font-weight:850;font-size:16px">'+esc(MONTHS[x.m-1]+" "+x.y)+'</div>'
+  +'<button class="iconbtn" onclick="calMove(1)" aria-label="Next month">›</button>'
+  +'<button class="smallbtn" onclick="calMonthEd='+epochOf(todayInfo().y,todayInfo().m,1)+';calSelEd='+todayEpoch()+';render()">Today</button></div>';
+ h+='<div class="card calwrap" style="padding:14px 12px;margin-top:12px"><div class="dayhead"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div><div class="monthgrid">';
+ for(let i=0;i<blanks;i++)h+='<span class="mcell blank"></span>';
+ for(let d=1;d<=dim;d++)h+=calCellHTML(epochOf(x.y,x.m,d));
+ h+='</div><div class="hint">Coloured = a habit was done that day. Tap a day to see and fix its records.</div></div>';
+ /* selected day panel */
+ const ed=calSelEd;const note=state.notes[ed]||"";
+ h+='<div class="card" style="padding:16px;margin-top:14px"><div style="font-weight:850;font-size:15.5px">'+esc(fmtDayLong(ed))+(ed===todayEpoch()?" · Today":"")+'</div>';
+ const habits=allActiveHabits();
+ if(habits.length===0)h+='<div class="hint">No habits yet.</div>';
+ habits.forEach(function(hb){
+  const c=getComp(hb.id,ed);const sched=isScheduledOn(hb,ed,null);
+  let stTxt=c?(c.status==="SKIPPED"?"Skipped":"Done"+(isQuantified(hb)?" · "+c.value+(hb.unit?" "+hb.unit:""):"")):(sched?(ed<todayEpoch()?"Missed":"Scheduled — not yet"):"Not scheduled");
+  if(!isGood(hb)&&eventsOn(hb.id,ed).length)stTxt+=" · "+eventsOn(hb.id,ed).length+" occurrence"+(eventsOn(hb.id,ed).length===1?"":"s");
+  h+='<div style="display:flex;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--border)"><span class="tile" style="background:'+hb.color+';width:36px;height:36px;min-width:36px;font-size:16px;border-radius:10px">'+esc(hb.icon)+'</span>'
+   +'<span style="flex:1;min-width:0"><span style="display:block;font-weight:750;font-size:14.5px">'+esc(hb.name)+'</span><span style="display:block;color:var(--muted);font-size:12px;margin-top:1px">'+esc(stTxt)+'</span></span>'
+   +'<button class="smallbtn" onclick="openDetail('+hb.id+','+ed+')">Open</button></div>';
+ });
+ h+='<div class="flabel">Day note</div><textarea class="field" id="dayNote" placeholder="Note for this day (saved in this browser)" maxlength="500">'+esc(note)+'</textarea>'
+  +'<button class="btn2" onclick="saveDayNote()">Save note</button></div>';
+ return h;
+}
+function saveDayNote(){
+ const v=document.getElementById("dayNote").value;
+ if(v.trim())state.notes[calSelEd]=v;else delete state.notes[calSelEd];
+ save();showToast("Note saved");
+}
+
+/* ---- ADD / EDIT HABIT FORM (matches finalised + mock) ---- */
+let editId=null;
+let form=null, formError="";
+function defaultForm(){
+ return {name:"",description:"",habitType:"GOOD",trackType:"YES_NO",color:"#2196F3",icon:"★",
+  scheduleType:"DAILY",weekdaysMask:31,weeklyTarget:1,customIntervalDays:1,monthlyDay:1,
+  targetValue:"10",unit:"",countRule:"TARGET_ONLY",
+  rewardPoints:"10",missedPenalty:"5",avoidanceReward:"10",occurrencePenalty:"5",penaltyFrequency:"PER_OCCURRENCE",customPenaltyEvery:"1",
+  categoryId:state.categories.length?state.categories[0].id:0,reminderEnabled:false,reminderMinutes:420,
+  paused:false,startEpochDay:0,endEpochDay:0};
+}
+function resetFormState(h){
+ formError="";
+ if(!h){form=defaultForm();return;}
+ form={name:h.name,description:h.description||"",habitType:h.habitType==="BAD"?"BAD":"GOOD",
+  trackType:(h.trackType==="COUNT"||h.trackType==="MEASURE")?h.trackType:"YES_NO",color:h.color,icon:h.icon,
+  scheduleType:h.scheduleType,weekdaysMask:h.weekdaysMask||0,weeklyTarget:h.weeklyTarget||1,customIntervalDays:h.customIntervalDays||1,monthlyDay:h.monthlyDay||1,
+  targetValue:String(h.targetValue||1),unit:h.unit||"",countRule:h.countRule||"TARGET_ONLY",
+  rewardPoints:String(h.rewardPoints||0),missedPenalty:String(h.missedPenalty||0),avoidanceReward:String(h.avoidanceReward||0),occurrencePenalty:String(h.occurrencePenalty||0),
+  penaltyFrequency:h.penaltyFrequency||"PER_OCCURRENCE",customPenaltyEvery:String(h.customPenaltyEvery||1),
+  categoryId:h.categoryId||0,reminderEnabled:!!h.reminderEnabled,reminderMinutes:h.reminderMinutes||450,
+  paused:!!h.paused,startEpochDay:h.startEpochDay||0,endEpochDay:h.endEpochDay||0};
+}
+function fval(id){const el=document.getElementById(id);return el?el.value:null;}
+function syncForm(){
+ if(!form)return;
+ const map={fName:"name",fDesc:"description",fReward:"rewardPoints",fMissed:"missedPenalty",fAvoid:"avoidanceReward",fOccur:"occurrencePenalty",fCustomEvery:"customPenaltyEvery",fTarget:"targetValue",fUnit:"unit",fWeekly:"weeklyTarget",fCustomInt:"customIntervalDays",fMonthlyDay:"monthlyDay"};
+ for(const id in map){const v=fval(id);if(v!==null)form[map[id]]=v;}
+ const st=fval("fStart");if(st!==null)form.startEpochDay=parseDateInput(st);
+ const en=fval("fEnd");if(en!==null)form.endEpochDay=parseDateInput(en);
+ const cat=fval("fCategory");if(cat!==null)form.categoryId=parseInt(cat,10)||0;
+ const rt=fval("fRemindTime");if(rt){const p=rt.split(":");form.reminderMinutes=(parseInt(p[0],10)||0)*60+(parseInt(p[1],10)||0);}
+}
+function formSet(key,val){syncForm();form[key]=val;formError="";render();}
+function formStep(id,delta){
+ const el=document.getElementById(id);if(!el)return;
+ let v=parseInt(el.value,10);if(Number.isNaN(v))v=0;
+ el.value=v+delta;syncForm();
+}
+function toggleWeekday(bit){syncForm();form.weekdaysMask=(form.weekdaysMask||0)^bit;formError="";render();}
+function stepperBox(id,label,value){
+ return '<div class="stepbox"><div class="slab">'+esc(label)+'</div><div class="stepctl">'
+  +'<button class="stepbtn" onclick="formStep(\''+id+'\',-1)" aria-label="Decrease '+esc(label)+'">−</button>'
+  +'<input class="stepval" id="'+id+'" type="number" inputmode="numeric" value="'+esc(value)+'" aria-label="'+esc(label)+'">'
+  +'<button class="stepbtn" onclick="formStep(\''+id+'\',1)" aria-label="Increase '+esc(label)+'">+</button></div></div>';
+}
+function optRow(sel,title,sub,onclick){
+ return '<button class="optrow'+(sel?" sel":"")+'" onclick="'+onclick+'"><span><span class="ot">'+esc(title)+'</span><span class="os" style="display:block">'+esc(sub)+'</span></span><span class="radio'+(sel?" on":"")+'"></span></button>';
+}
+function renderForm(){
+ if(!form)resetFormState(editId?habitById(editId):null);
+ const isEdit=editId!=null;const good=form.habitType!=="BAD";
+ const backFn=isEdit?("openDetail("+editId+")"):"goHome()";
+ let h=topbarHTML('<button class="iconbtn" onclick="'+backFn+'" aria-label="Back">←</button>',isEdit?"Edit Habit":"New Habit","");
+ h+='<div class="seg" style="margin-top:14px" role="tablist" aria-label="Habit type">'
+  +'<button class="'+(good?"selblue":"")+'" onclick="formSet(\'habitType\',\'GOOD\')">Good habit</button>'
+  +'<button class="'+(!good?"sel":"")+'" onclick="formSet(\'habitType\',\'BAD\')">Bad habit</button></div>'
+  +'<div class="hint" style="text-align:center">'+(good?"Completed on scheduled days earns points. Missing a scheduled day can deduct points.":"Mark a day avoided to earn points. Record each slip yourself — points are only deducted when you record an occurrence.")+'</div>';
+ h+='<input class="field" id="fName" type="text" maxlength="60" placeholder="Habit name" value="'+esc(form.name)+'" aria-label="Habit name">'
+  +'<textarea class="field" id="fDesc" maxlength="300" placeholder="Description (optional)" aria-label="Description">'+esc(form.description)+'</textarea>';
+ h+='<div class="flabel">Colour</div><div class="dots">'
+  +COLORS.map(function(c){return '<button class="dot'+(form.color===c.hex?" sel":"")+'" style="background:'+c.hex+'" onclick="formSet(\'color\',\''+c.hex+'\')" aria-label="'+esc(c.name)+'" title="'+esc(c.name)+'"></button>';}).join("")
+  +'</div>';
+ h+='<div class="flabel">Icon</div><div class="icontiles">'
+  +ICONS.map(function(ic){return '<button class="itile'+(form.icon===ic?" sel":"")+'" onclick="formSet(\'icon\',\''+esc(ic)+'\')" aria-hidden="false" aria-label="Icon '+esc(ic)+'">'+esc(ic)+'</button>';}).join("")
+  +'</div>';
+ /* tracking (Good) / quit note (Bad) */
+ if(good){
+  const opts=[["YES_NO","Yes / No"],["COUNT","Count"],["MEASURE","Measure"]];
+  h+='<div class="flabel">Tracking</div><div class="seg">'
+   +opts.map(function(o){return '<button class="'+(form.trackType===o[0]?"selblue":"")+'" onclick="formSet(\'trackType\',\''+o[0]+'\')">'+o[1]+'</button>';}).join("")+'</div>';
+  h+='<div class="hint" style="text-align:center">'+(form.trackType==="COUNT"?"Add up to your daily target — points follow the rule you pick below.":form.trackType==="MEASURE"?"Record a decimal amount each day and watch progress toward your target.":"A scheduled day counts as done when you tap it.")+'</div>';
+  if(isQuantified({habitType:"GOOD",trackType:form.trackType})){
+   h+='<input class="field" id="fTarget" type="number" inputmode="decimal" step="any" min="0" placeholder="Daily target" value="'+esc(form.targetValue)+'" aria-label="Daily target">'
+    +'<input class="field" id="fUnit" type="text" maxlength="20" placeholder="Unit (e.g. pages, km, hours, glasses)" value="'+esc(form.unit)+'" aria-label="Unit">';
+   h+='<div class="flabel">Points Rule</div>'
+    +optRow(form.countRule==="TARGET_ONLY","Earn only at target","Full completion reward once, when the daily target is reached","formSet('countRule','TARGET_ONLY')")
+    +optRow(form.countRule==="PROPORTIONAL","Proportional points","Points grow with progress toward the target (adjustable up or down)","formSet('countRule','PROPORTIONAL')")
+    +optRow(form.countRule==="TARGET_PLUS_PENALTY","Target + missed penalty","Reward at target; the missed penalty applies if the target is missed","formSet('countRule','TARGET_PLUS_PENALTY')");
+  }
+ }else{
+  h+='<div class="flabel">Tracking</div><div class="hint" style="text-align:center">Bad habits use Quit tracking: record occurrences manually, and mark a scheduled day avoided when you get through it. The app never assumes an occurrence.</div>';
+ }
+ /* schedule */
+ h+='<div class="flabel">Schedule</div>'
+  +optRow(form.scheduleType==="DAILY","Daily","Every day","formSet('scheduleType','DAILY')")
+  +optRow(form.scheduleType==="WEEKDAYS","Selected weekdays","Pick the days below","formSet('scheduleType','WEEKDAYS')");
+ if(form.scheduleType==="WEEKDAYS"){
+  const dayLabels=[[1,"Mon"],[2,"Tue"],[4,"Wed"],[8,"Thu"],[16,"Fri"],[32,"Sat"],[64,"Sun"]];
+  h+='<div style="margin-top:10px;display:flex;gap:7px;flex-wrap:wrap">'
+   +dayLabels.map(function(p){return '<button class="smallbtn'+(((form.weekdaysMask||0)&p[0])?" sel":"")+'" onclick="toggleWeekday('+p[0]+')">'+p[1]+'</button>';}).join("")+'</div>';
+  if(!(form.weekdaysMask||0))h+='<div class="hint" style="color:#f87171">Pick at least one day.</div>';
+ }
+ h+=optRow(form.scheduleType==="WEEKLY","Weekly frequency","A set number of times each week","formSet('scheduleType','WEEKLY')");
+ if(form.scheduleType==="WEEKLY")h+='<div style="margin-top:10px;max-width:230px">'+stepperBox("fWeekly","Times per week",clamp(parseInt(form.weeklyTarget,10)||1,1,7))+'</div>';
+ h+=optRow(form.scheduleType==="CUSTOM","Custom interval","Every N days from the start date","formSet('scheduleType','CUSTOM')");
+ if(form.scheduleType==="CUSTOM")h+='<div style="margin-top:10px;max-width:230px">'+stepperBox("fCustomInt","Every (days)",clamp(parseInt(form.customIntervalDays,10)||1,1,30))+'</div>';
+ h+=optRow(form.scheduleType==="MONTHLY","Monthly","Once a month on a chosen day","formSet('scheduleType','MONTHLY')");
+ if(form.scheduleType==="MONTHLY")h+='<div style="margin-top:10px;max-width:230px">'+stepperBox("fMonthlyDay","Day of month",clamp(parseInt(form.monthlyDay,10)||1,1,28))+'</div>';
+ h+='<input class="field" id="fStart" type="date" value="'+toDateInput(form.startEpochDay)+'" aria-label="Start date">'
+  +'<input class="field" id="fEnd" type="date" value="'+toDateInput(form.endEpochDay)+'" aria-label="End date">'
+  +'<div class="setrow" style="padding:14px 2px 0"><span style="flex:1">Paused<span class="hsub" style="display:block;font-weight:500">Rest period — no missed penalties, streaks preserved</span></span>'
+  +'<button class="switch'+(form.paused?" on":"")+'" onclick="formSet(\'paused\',!form.paused)" role="switch" aria-checked="'+!!form.paused+'" aria-label="Paused"></button></div>'
+  +'<div class="hint">You can also skip a single scheduled day from Calendar or the habit detail — skipped days are not missed.</div>';
+ /* points */
+ h+='<div class="flabel">Points</div>';
+ if(good){
+  h+='<div class="stepperpair">'+stepperBox("fReward","Reward",form.rewardPoints)+stepperBox("fMissed","Penalty",form.missedPenalty)+'</div>'
+   +'<div class="hint">Reward is added on a scheduled completion. Penalty is deducted once per missed scheduled day, or once per missed week for weekly habits. 0 is allowed.</div>';
+ }else{
+  h+='<div class="stepperpair">'+stepperBox("fAvoid","Avoidance +",form.avoidanceReward)+stepperBox("fOccur","Occurrence −",form.occurrencePenalty)+'</div>'
+   +'<div class="hint">Avoidance is earned once per eligible day (or week) when you mark it avoided. Occurrence penalty is deducted when you record an occurrence.</div>'
+   +'<div class="flabel">Penalty Frequency</div>'
+   +optRow(form.penaltyFrequency==="PER_OCCURRENCE","Every occurrence","Deduct the penalty each time you record one","formSet('penaltyFrequency','PER_OCCURRENCE')")
+   +optRow(form.penaltyFrequency==="PER_DAY","Once per day","Deduct once on the first occurrence of that day","formSet('penaltyFrequency','PER_DAY')")
+   +optRow(form.penaltyFrequency==="CUSTOM","Custom","Deduct only on every Nth occurrence that day","formSet('penaltyFrequency','CUSTOM')");
+  if(form.penaltyFrequency==="CUSTOM")h+='<div style="margin-top:10px;max-width:250px">'+stepperBox("fCustomEvery","Every Nth",form.customPenaltyEvery)+'</div>';
+ }
+ h+='<div class="hint">Changing points or type later only affects future events. Past balance history is never recalculated.</div>';
+ /* category */
+ h+='<div class="flabel">Category</div><select class="field" id="fCategory" aria-label="Category"><option value="0">No category</option>'
+  +state.categories.map(function(c){return '<option value="'+c.id+'"'+(form.categoryId===c.id?" selected":"")+'>'+esc(c.name)+'</option>';}).join("")+'</select>';
+ /* reminder */
+ const remMins=clamp(parseInt(form.reminderMinutes,10)||450,0,1439);
+ const remHH=String(Math.floor(remMins/60)).padStart(2,"0"),remMM=String(remMins%60).padStart(2,"0");
+ h+='<div class="flabel">Reminder</div><div class="card" style="padding:6px 14px"><div class="setrow" style="padding:12px 0">'
+  +'<span style="font-size:19px">🔔</span><span style="flex:1">Reminder '+(form.reminderEnabled?esc(fmtTimeOfDay(remMins)):"Off")+'<span class="hsub" style="display:block;font-weight:500">Browser notification where supported</span></span>'
+  +'<button class="switch purpleon'+(form.reminderEnabled?" on":"")+'" onclick="formSet(\'reminderEnabled\',!form.reminderEnabled)" role="switch" aria-checked="'+!!form.reminderEnabled+'" aria-label="Reminder on or off"></button></div>'
+  +'<input class="field" id="fRemindTime" type="time" value="'+remHH+":"+remMM+'" aria-label="Reminder time" style="margin:0 0 12px">'
+  +'<div class="hint" style="margin:0 0 12px">Web reminders use browser notifications and only fire while this webapp/tab is open — they are not Android alarms. Allow notifications in Settings → Reminders.</div></div>';
+ if(formError)h+='<div class="err">'+esc(formError)+'</div>';
+ h+='<button class="bigbtn" onclick="saveHabit()">'+(isEdit?"Save Habit":"Add Habit")+'</button>';
+ h+='<div style="height:30px"></div>';
+ return h;
+}
+function saveHabit(){
+ syncForm();formError="";
+ const name=(form.name||"").trim();
+ if(!name){formError="Give the habit a name first.";render();return;}
+ const good=form.habitType!=="BAD";
+ const existing=isEditId();
+ let habit;
+ if(existing)habit=Object.assign({},existing);
+ else habit={id:state.nextHabitId++,createdAt:Date.now(),scoringStartEpochDay:todayEpoch(),sortOrder:(state.habits.reduce(function(a,x){return Math.max(a,x.sortOrder||0);},-1)+1),archived:false};
+ const reward=parsePoints(form.rewardPoints),missed=parsePoints(form.missedPenalty);
+ const avoid=parsePoints(form.avoidanceReward),occur=parsePoints(form.occurrencePenalty);
+ if(good&&(reward===null||missed===null||reward<0||missed<0)){formError="Reward and missed penalty: enter 0 or more. The penalty is applied as negative automatically.";render();return;}
+ if(!good&&(avoid===null||occur===null||avoid<0||occur<0)){formError="Avoidance reward and occurrence penalty: enter 0 or more.";render();return;}
+ let target=parseFloat(form.targetValue);
+ const effTrack=good?form.trackType:"QUIT";
+ if((effTrack==="COUNT"||effTrack==="MEASURE")&&(Number.isNaN(target)||target<=0)){formError="Daily target must be greater than 0 for Count / Measure habits.";render();return;}
+ if(form.scheduleType==="WEEKDAYS"&&!(form.weekdaysMask||0)){formError="Pick at least one weekday.";render();return;}
+ let customEvery=parseInt(form.customPenaltyEvery,10);
+ if(form.penaltyFrequency==="CUSTOM"&&(Number.isNaN(customEvery)||customEvery<1)){formError="Custom penalty frequency must be at least 1.";render();return;}
+ habit.name=name;habit.description=(form.description||"").trim();
+ habit.color=form.color;habit.icon=form.icon;
+ habit.habitType=good?"GOOD":"BAD";habit.trackType=effTrack;
+ habit.targetValue=(effTrack==="COUNT"||effTrack==="MEASURE")?target:1;
+ habit.unit=(form.unit||"").trim();habit.countRule=form.countRule||"TARGET_ONLY";
+ habit.scheduleType=form.scheduleType;habit.weekdaysMask=form.weekdaysMask||0;
+ habit.weeklyTarget=clamp(parseInt(form.weeklyTarget,10)||1,1,7);
+ habit.customIntervalDays=clamp(parseInt(form.customIntervalDays,10)||1,1,1000000);
+ habit.monthlyDay=clamp(parseInt(form.monthlyDay,10)||1,1,28);
+ habit.rewardPoints=good?Math.abs(reward):0;habit.missedPenalty=good?Math.abs(missed):0;
+ habit.avoidanceReward=good?0:Math.abs(avoid);habit.occurrencePenalty=good?0:Math.abs(occur);
+ habit.penaltyFrequency=form.penaltyFrequency||"PER_OCCURRENCE";habit.customPenaltyEvery=Number.isNaN(customEvery)?1:customEvery;
+ habit.categoryId=form.categoryId||0;
+ habit.reminderEnabled=!!form.reminderEnabled;habit.reminderMinutes=clamp(parseInt(form.reminderMinutes,10)||450,0,1439);
+ habit.paused=!!form.paused;habit.startEpochDay=form.startEpochDay||0;habit.endEpochDay=form.endEpochDay||0;
+ if(!habit.scoringStartEpochDay)habit.scoringStartEpochDay=todayEpoch();
+ if(existing){const i=state.habits.findIndex(function(x){return x.id===existing.id;});state.habits[i]=habit;}
+ else state.habits.push(habit);
+ processPending();save();
+ const savedId=habit.id;const wasEdit=!!existing;
+ editId=null;form=null;
+ if(wasEdit){openDetail(savedId);showToast("Habit saved");}
+ else{goHome();showToast(name+" added");}
+}
+function isEditId(){return editId!=null?habitById(editId):null;}
+
+/* ---- render dispatcher & init ---- */
+function render(){
+ let html="";
+ try{
+  if(screen==="home")html=renderHome();
+  else if(screen==="form")html=renderForm();
+  else if(screen==="detail")html=renderDetail();
+  else if(screen==="graph")html=renderGraph();
+  else if(screen==="settings")html=renderSettings();
+  else if(screen==="manual")html=renderManual();
+  else if(screen==="history")html=renderHistory();
+  else if(screen==="categories")html=renderCategories();
+  else if(screen==="reminders")html=renderReminders();
+  else if(screen==="reset")html=renderReset();
+  else if(screen==="calendar")html=renderCalendar();
+  else html=renderHome();
+ }catch(e){
+  html='<div class="card empty" style="margin-top:20px"><div class="et">Something went wrong</div>'+esc(e.message||e)+'<br><button class="btn2" onclick="goHome()">Back to habits</button></div>';
+ }
+ document.getElementById("app").innerHTML=html;
+}
+processPending();
+save();
+applyTheme();
+render();
+setInterval(checkDueReminders,20000);
+</script>
+</body>
+</html>
