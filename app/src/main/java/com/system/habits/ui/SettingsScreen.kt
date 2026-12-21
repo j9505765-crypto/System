@@ -241,9 +241,9 @@ fun SettingsScreen(
             SectionHeader("Missed-penalty grace period")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Grace days", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { onGraceChange((prefs.graceDays - 1).coerceAtLeast(0)) }, enabled = prefs.graceDays > 0) { Text("−") }
+                OutlinedButton(onClick = { onGraceChange((prefs.graceDays - 1).coerceAtLeast(0)) }, enabled = prefs.graceDays > 0, colors = readableDisabledOutlinedButtonColors()) { Text("−") }
                 Text(prefs.graceDays.toString(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 14.dp))
-                OutlinedButton(onClick = { onGraceChange((prefs.graceDays + 1).coerceAtMost(30)) }, enabled = prefs.graceDays < 30) { Text("+") }
+                OutlinedButton(onClick = { onGraceChange((prefs.graceDays + 1).coerceAtMost(30)) }, enabled = prefs.graceDays < 30, colors = readableDisabledOutlinedButtonColors()) { Text("+") }
             }
             Text("A missed day is only penalised after this many grace days. 0 = penalise from the next day, as before.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -437,8 +437,8 @@ private fun DashboardToggle(label: String, checked: Boolean, onChange: (Boolean)
 private fun DashboardOrderRow(label: String, index: Int, size: Int, onMove: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        TextButton(onClick = { onMove(index - 1) }, enabled = index > 0) { Text("Up") }
-        TextButton(onClick = { onMove(index + 1) }, enabled = index in 0 until size - 1) { Text("Down") }
+        TextButton(onClick = { onMove(index - 1) }, enabled = index > 0, colors = readableDisabledTextButtonColors()) { Text("Up") }
+        TextButton(onClick = { onMove(index + 1) }, enabled = index in 0 until size - 1, colors = readableDisabledTextButtonColors()) { Text("Down") }
     }
 }
 

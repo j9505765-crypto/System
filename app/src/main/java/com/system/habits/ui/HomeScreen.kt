@@ -137,7 +137,7 @@ fun HomeScreen(
                         "BALANCE  ${BalanceLogic.formatPoints(balance)}",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = if (balance < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (balance < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
                     )
                 }
@@ -159,7 +159,7 @@ fun HomeScreen(
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                placeholder = { Text("Search habits", maxLines = 1, softWrap = false) },
+                placeholder = { Text("Search habits", maxLines = 1, softWrap = false, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).height(52.dp)
@@ -516,7 +516,7 @@ private fun HabitCard(
                 val step = if (habit.track() == com.system.habits.data.TrackType.COUNT) 1.0 else 0.5
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${formatValue(todayValue)} / ${formatValue(habit.targetValue)}${if (habit.unit.isNotBlank()) " " + habit.unit else ""}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-                    OutlinedButton(onClick = { onSetValue((todayValue - step).coerceAtLeast(0.0)) }, enabled = todayValue > 0) { Text("−") }
+                    OutlinedButton(onClick = { onSetValue((todayValue - step).coerceAtLeast(0.0)) }, enabled = todayValue > 0, colors = readableDisabledOutlinedButtonColors()) { Text("−") }
                     Button(onClick = { onSetValue(todayValue + step) }) { Text("+ ${formatValue(step)}") }
                     TextButton(onClick = { manualOpen = true }) { Text("Enter") }
                 }
@@ -545,7 +545,8 @@ private fun HabitCard(
                     )
                     androidx.compose.material3.OutlinedButton(
                         onClick = onUndoOccurrence,
-                        enabled = occurrencesToday > 0
+                        enabled = occurrencesToday > 0,
+                        colors = readableDisabledOutlinedButtonColors()
                     ) { Text("Undo") }
                     androidx.compose.material3.Button(
                         onClick = onRecordOccurrence,

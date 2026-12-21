@@ -13,8 +13,8 @@ android {
         applicationId = "com.system.habits"
         minSdk = 26
         targetSdk = 34
-        versionCode = 8
-        versionName = "3.4.0"
+        versionCode = 9
+        versionName = "3.4.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }

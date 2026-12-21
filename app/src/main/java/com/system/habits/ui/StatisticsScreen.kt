@@ -117,7 +117,7 @@ fun StatisticsScreen(
                             Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
                                 Box(modifier = Modifier.fillMaxWidth().height((10 + pct * 0.7).dp).clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)).background(if (pct > 0) Color(accentColor) else MaterialTheme.colorScheme.surfaceVariant))
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text(day.dayOfMonth.toString(), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(day.dayOfMonth.toString(), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }

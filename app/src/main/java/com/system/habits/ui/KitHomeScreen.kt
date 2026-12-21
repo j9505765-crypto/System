@@ -348,8 +348,8 @@ private fun TableCard(habits: List<HabitEntity>, days: List<LocalDate>, completi
                                 contentAlignment = Alignment.Center
                             ) {
                                 val v = vectorForStoredIcon(habit.icon)
-                                if (v != null) Icon(v, contentDescription = habit.icon, tint = Color(habit.color), modifier = Modifier.size(22.dp))
-                                else Text(habit.icon, color = Color(habit.color), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                if (v != null) Icon(v, contentDescription = habit.icon, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+                                else Text(habit.icon, color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                             }
                             Spacer(modifier = Modifier.width(9.dp))
                             Column {
@@ -402,8 +402,8 @@ private fun WideCard(habit: HabitEntity, completed: Set<LocalDate>, skipped: Set
                     contentAlignment = Alignment.Center
                 ) {
                     val v = vectorForStoredIcon(habit.icon)
-                    if (v != null) Icon(v, contentDescription = habit.icon, tint = Color(habit.color), modifier = Modifier.size(28.dp))
-                    else Text(habit.icon, color = Color(habit.color), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    if (v != null) Icon(v, contentDescription = habit.icon, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(28.dp))
+                    else Text(habit.icon, color = MaterialTheme.colorScheme.onSurface, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f).clickable { onOpen() }) {

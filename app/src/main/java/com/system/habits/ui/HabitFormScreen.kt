@@ -257,8 +257,8 @@ fun HabitFormScreen(
             HabitFormHeader(isNew = initial == null, onBack = onBack)
             Column(
                 modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                    .imePadding().padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                    .imePadding().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 HabitIconSection(form = form, previewIcon = previewIcon, previewVector = previewVector)
 
@@ -288,11 +288,11 @@ fun HabitFormScreen(
                 shape = RoundedCornerShape(50.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White),
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
                     .background(Brush.verticalGradient(listOf(Color(0xFF9A8BFF), Color(0xFF7F6BEF))), RoundedCornerShape(50.dp))
-                    .navigationBarsPadding().imePadding().height(58.dp)
+                    .navigationBarsPadding().imePadding().height(52.dp)
             ) {
-                Text(if (initial == null) "Save" else "Save changes", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text(if (initial == null) "Save" else "Save changes", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
         }
         if (form.showIconPicker) {
@@ -364,15 +364,15 @@ private fun HabitIconSection(form: HabitFormState, previewIcon: String, previewV
                 ) {
                     Box(contentAlignment = Alignment.BottomEnd) {
                         Box(
-                            modifier = Modifier.size(124.dp).clip(CircleShape).background(Color(form.color))
+                            modifier = Modifier.size(88.dp).clip(CircleShape).background(Color(form.color))
                                 .clickable { form.showIconPicker = true }
                                 .semantics { contentDescription = "Habit icon, tap to change" },
                             contentAlignment = Alignment.Center
                         ) {
                             if (previewVector != null) {
-                                Icon(previewVector, contentDescription = previewIcon, tint = textColorFor(form.color), modifier = Modifier.size(58.dp))
+                                Icon(previewVector, contentDescription = previewIcon, tint = textColorFor(form.color), modifier = Modifier.size(40.dp))
                             } else {
-                                Text(previewIcon, color = textColorFor(form.color), fontSize = if (previewIcon.length > 1) 42.sp else 54.sp, fontWeight = FontWeight.Bold)
+                                Text(previewIcon, color = textColorFor(form.color), fontSize = if (previewIcon.length > 1) 28.sp else 36.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                         Box(
@@ -396,7 +396,11 @@ private fun HabitIconSection(form: HabitFormState, previewIcon: String, previewV
                             focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                             focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent
+                            unfocusedBorderColor = Color.Transparent,
+                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            focusedSupportingTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unfocusedSupportingTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         modifier = Modifier.fillMaxWidth(0.72f)
                     )
@@ -695,7 +699,7 @@ private fun HabitTimePickerDialog(form: HabitFormState) {
         )
         Dialog(onDismissRequest = { form.showTimePicker = false }) {
             Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large) {
-                Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(modifier = Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     TimePicker(state = pickerState)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = { form.showTimePicker = false }) { Text("Cancel") }
@@ -784,9 +788,9 @@ private fun StepperRow(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        OutlinedButton(onClick = onMinus, enabled = minusEnabled) { Text("\u2212") }
+        OutlinedButton(onClick = onMinus, enabled = minusEnabled, colors = readableDisabledOutlinedButtonColors()) { Text("\u2212") }
         Text(value, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
-        OutlinedButton(onClick = onPlus, enabled = plusEnabled) { Text("+") }
+        OutlinedButton(onClick = onPlus, enabled = plusEnabled, colors = readableDisabledOutlinedButtonColors()) { Text("+") }
     }
 }
 
@@ -829,7 +833,13 @@ private fun RoundField(
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
             focusedBorderColor = Color.Transparent,
             unfocusedBorderColor = Color.Transparent,
-            errorBorderColor = MaterialTheme.colorScheme.error
+            errorBorderColor = MaterialTheme.colorScheme.error,
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            focusedSupportingTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            unfocusedSupportingTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            errorSupportingTextColor = MaterialTheme.colorScheme.error
         ),
         textStyle = MaterialTheme.typography.bodyMedium,
         modifier = modifier

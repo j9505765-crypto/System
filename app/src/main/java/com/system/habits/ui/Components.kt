@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +40,24 @@ fun textColorFor(argb: Int): Color {
     val luminance = 0.299 * r + 0.587 * g + 0.114 * b
     return if (luminance > 0.65) Color(0xFF1A1A1A) else Color.White
 }
+
+// v3.4.1: disabled controls stay clearly distinguishable (muted variant colours)
+// but remain readable on dark glass instead of Material's near-invisible defaults.
+@Composable
+fun readableDisabledButtonColors() = ButtonDefaults.buttonColors(
+    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+)
+
+@Composable
+fun readableDisabledOutlinedButtonColors() = ButtonDefaults.outlinedButtonColors(
+    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+)
+
+@Composable
+fun readableDisabledTextButtonColors() = ButtonDefaults.textButtonColors(
+    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+)
 
 @Composable
 fun HabitIconTile(icon: String, color: Int, size: Dp = 48.dp, modifier: Modifier = Modifier) {
@@ -126,11 +145,11 @@ fun EmptyState(
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = modifier.fillMaxWidth().padding(32.dp),
+        modifier = modifier.fillMaxWidth().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(glyph, fontSize = 44.sp, color = MaterialTheme.colorScheme.primary)
+        Text(glyph, fontSize = 34.sp, color = MaterialTheme.colorScheme.primary)
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         Text(
             message,

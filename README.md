@@ -1,12 +1,30 @@
-# LevelUp — Personal Habit Tracker (Android v3.3.0)
+# LevelUp — Personal Habit Tracker (Android v3.4.1)
 
 LevelUp is a premium, completely local Android habit tracker built with
-Kotlin and Jetpack Compose. v3.3.0 upgrades the v3.2.0 release in the
-same codebase: **same package `com.system.habits`**, same local data,
+Kotlin and Jetpack Compose. v3.4.1 is a corrections-only release on top of
+v3.4.0 in the same codebase: **same package `com.system.habits`**, same local data,
 same install. Upgrading keeps all habits, history, Balance,
 transactions, settings and reminders — no database schema change.
 
-Package: `com.system.habits` · Version `3.3.0` (`versionCode 7`) · minSdk 26 · targetSdk 34
+Package: `com.system.habits` · Version `3.4.1` (`versionCode 9`) · minSdk 26 · targetSdk 34
+
+## What's new in v3.4.1
+
+- **Corrections only — same v3.4.0 design, layout and functionality.**
+  Dark-mode text is brighter and comfortably readable everywhere (primary
+  and secondary text, labels, numbers/points, placeholders and disabled
+  controls), headings, titles, dialogs and the habit-form preview are
+  right-sized to balanced phone proportions, and the current Balance now
+  sits in a compact glass pill at the top-right of the shared header on
+  every main screen — always the live sum of saved transactions, updated
+  immediately on earn/deduct and correct after restart. The fixed points
+  engine, reminders, local-only data and package identity are unchanged.
+
+## What's new in v3.4.0 (carried over)
+
+- **Screenshot-style home**: gear (Settings, with Balance & corrections) at
+  the top-left, sort / multi-line progress graph / purple + at the top-right,
+  no PRO button, and the three-view floating switcher at the bottom.
 
 ## What's new in v3.3.0
 

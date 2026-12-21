@@ -174,7 +174,7 @@ fun IconPickerScreen(
                                                 .semantics { contentDescription = entry.label },
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Text(entry.emoji, fontSize = 30.sp, textAlign = TextAlign.Center)
+                                            Text(entry.emoji, fontSize = 26.sp, textAlign = TextAlign.Center)
                                         }
                                     }
                                     repeat(5 - row.size) { Box(Modifier.weight(1f)) }

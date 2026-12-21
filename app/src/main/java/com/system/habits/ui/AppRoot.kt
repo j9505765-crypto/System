@@ -2,12 +2,20 @@ package com.system.habits.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -26,10 +34,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -518,6 +529,54 @@ private fun GlassBackground() {
     }
 }
 
+/**
+ * v3.4.1 mandatory Balance display: a compact glass pill pinned to the top-right
+ * of the shared header, above every main screen. It is bound to the same
+ * transaction-sum Balance as Settings/Balance (never hardcoded), so it updates
+ * immediately when points are earned or deducted and is correct after restart.
+ * Tapping it (from the main tabs) opens the full Balance screen.
+ */
+@Composable
+private fun BalanceHeaderPill(balance: Long, onClick: (() -> Unit)?) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+        color = scheme.surface.copy(alpha = 0.88f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outline.copy(alpha = 0.65f)),
+        shadowElevation = 2.dp,
+        modifier = Modifier
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .semantics { contentDescription = "Balance ${BalanceLogic.formatPoints(balance)} points" }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Balance",
+                style = MaterialTheme.typography.labelMedium,
+                color = scheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                BalanceLogic.formatSigned(balance),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (balance < 0) scheme.error else scheme.onSurface,
+                maxLines = 1,
+                softWrap = false
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                "pts",
+                style = MaterialTheme.typography.labelMedium,
+                color = scheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
 @Composable
 fun SystemAppRoot(vm: SystemViewModel) {
     val habits by vm.habits.collectAsState()
@@ -599,6 +658,18 @@ fun SystemAppRoot(vm: SystemViewModel) {
                 containerColor = Color.Transparent,
             ) { padding ->
                 Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+                  Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BalanceHeaderPill(
+                            balance = balance,
+                            onClick = if (!formOpen && detailId == null) ({ tab = MainTab.BALANCE }) else null
+                        )
+                    }
+                    Box(modifier = Modifier.fillMaxSize().weight(1f)) {
                     when {
                         formOpen -> {
                             val initial = if (formIsEdit) habits.find { it.id == formHabitId } else null
@@ -791,6 +862,8 @@ fun SystemAppRoot(vm: SystemViewModel) {
                             )
                         }
                     }
+                    }
+                }
                 }
             }
             val feedback = pointsFeedback

@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -71,8 +72,8 @@ fun CalendarScreen(
             TextButton(onClick = { month = month.minusYears(1) }) { Text("« Year") }
             TextButton(onClick = { month = month.minusMonths(1) }) { Text("‹ Month") }
             Text(month.format(monthFormatter), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-            TextButton(onClick = { month = month.plusMonths(1) }, enabled = month < YearMonth.now()) { Text("Month ›") }
-            TextButton(onClick = { month = month.plusYears(1) }, enabled = month.year < today.year) { Text("Year »") }
+            TextButton(onClick = { month = month.plusMonths(1) }, enabled = month < YearMonth.now(), colors = readableDisabledTextButtonColors()) { Text("Month ›") }
+            TextButton(onClick = { month = month.plusYears(1) }, enabled = month.year < today.year, colors = readableDisabledTextButtonColors()) { Text("Year »") }
         }
         Row(modifier = Modifier.fillMaxWidth()) {
             listOf("M", "T", "W", "T", "F", "S", "S").forEach { Text(it, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -109,8 +110,8 @@ fun CalendarScreen(
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(dayNum.toString(), style = MaterialTheme.typography.bodySmall, fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal)
-                                if (scheduled.isNotEmpty()) Text("$doneCount/${scheduled.size}", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (notes.containsKey(date.toEpochDay())) Text("•", fontSize = 8.sp, color = MaterialTheme.colorScheme.primary)
+                                if (scheduled.isNotEmpty()) Text("$doneCount/${scheduled.size}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (notes.containsKey(date.toEpochDay())) Text("•", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     } else {
@@ -142,11 +143,11 @@ fun CalendarScreen(
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (habit.isQuantified()) {
-                                TextButton(onClick = { valueDraft = (row?.value ?: 0.0).toString() }, enabled = !selected.isAfter(today)) { Text("Set value") }
+                                TextButton(onClick = { valueDraft = (row?.value ?: 0.0).toString() }, enabled = !selected.isAfter(today), colors = readableDisabledTextButtonColors()) { Text("Set value") }
                             } else if (!habit.isBad()) {
-                                FilterChip(selected = done, onClick = { onToggleDay(habit.id, selected, !done) }, enabled = !selected.isAfter(today), label = { Text(if (done) "Done ✓" else "Mark done") })
+                                FilterChip(selected = done, onClick = { onToggleDay(habit.id, selected, !done) }, enabled = !selected.isAfter(today), colors = FilterChipDefaults.filterChipColors(disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant, selectedLabelColor = MaterialTheme.colorScheme.onSurface, disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant, disabledSelectedContainerColor = MaterialTheme.colorScheme.surfaceVariant), label = { Text(if (done) "Done ✓" else "Mark done") })
                             } else {
-                                FilterChip(selected = done, onClick = { onToggleDay(habit.id, selected, !done) }, enabled = !selected.isAfter(today), label = { Text(if (done) "Avoided ✓" else "Mark avoided") })
+                                FilterChip(selected = done, onClick = { onToggleDay(habit.id, selected, !done) }, enabled = !selected.isAfter(today), colors = FilterChipDefaults.filterChipColors(disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant, selectedLabelColor = MaterialTheme.colorScheme.onSurface, disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant, disabledSelectedContainerColor = MaterialTheme.colorScheme.surfaceVariant), label = { Text(if (done) "Avoided ✓" else "Mark avoided") })
                             }
                         }
                         if (habit.isQuantified() && valueDraft.isNotEmpty()) {
@@ -155,11 +156,11 @@ fun CalendarScreen(
                                 TextButton(onClick = {
                                     valueDraft.toDoubleOrNull()?.let { v -> onSetValue(habit.id, selected, v) }
                                     valueDraft = ""
-                                }, enabled = !selected.isAfter(today)) { Text("Save") }
+                                }, enabled = !selected.isAfter(today), colors = readableDisabledTextButtonColors()) { Text("Save") }
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { onSetSkipped(habit.id, selected, !skipped) }, enabled = !selected.isAfter(today)) { Text(if (skipped) "Unskip" else "Skip this day") }
+                            TextButton(onClick = { onSetSkipped(habit.id, selected, !skipped) }, enabled = !selected.isAfter(today), colors = readableDisabledTextButtonColors()) { Text(if (skipped) "Unskip" else "Skip this day") }
                             if (done && habit.isQuantified()) {
                                 Text("Target ${formatValue(habit.targetValue)}${if (habit.unit.isNotBlank()) " " + habit.unit else ""}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }

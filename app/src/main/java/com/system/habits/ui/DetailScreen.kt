@@ -24,6 +24,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -172,6 +173,7 @@ fun DetailScreen(
                         androidx.compose.material3.OutlinedButton(
                             onClick = { onUndoOccurrence(habit.id) },
                             enabled = occurrencesToday > 0,
+                            colors = readableDisabledOutlinedButtonColors(),
                             modifier = Modifier.weight(1f)
                         ) { Text("Undo last") }
                         androidx.compose.material3.Button(
@@ -202,7 +204,7 @@ fun DetailScreen(
                     IconButton(
                         onClick = { month = month.minusMonths(1) },
                         modifier = Modifier.semantics { contentDescription = "Previous month" }
-                    ) { Text("\u2039", fontSize = 26.sp) }
+                    ) { Text("\u2039", fontSize = 24.sp) }
                     Text(
                         month.format(monthFormatter),
                         style = MaterialTheme.typography.titleSmall,
@@ -212,8 +214,9 @@ fun DetailScreen(
                     IconButton(
                         onClick = { month = month.plusMonths(1) },
                         enabled = month < YearMonth.now(),
+                        colors = IconButtonDefaults.iconButtonColors(disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant),
                         modifier = Modifier.semantics { contentDescription = "Next month" }
-                    ) { Text("\u203A", fontSize = 26.sp) }
+                    ) { Text("\u203A", fontSize = 24.sp) }
                 }
                 Row(modifier = Modifier.fillMaxWidth()) {
                     listOf("M", "T", "W", "T", "F", "S", "S").forEach { letter ->
