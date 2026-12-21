@@ -13,8 +13,8 @@ android {
         applicationId = "com.system.habits"
         minSdk = 26
         targetSdk = 34
-        versionCode = 13
-        versionName = "3.6.0"
+        versionCode = 14
+        versionName = "3.6.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
@@ -68,6 +68,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("org.json:json:20240303")
     // Robolectric-backed repository tests (HabitEngineTest): real Room DB on the JVM.
     testImplementation("org.robolectric:robolectric:4.13")

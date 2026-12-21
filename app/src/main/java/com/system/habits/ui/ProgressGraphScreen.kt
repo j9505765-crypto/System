@@ -209,10 +209,10 @@ fun ProgressGraphScreen(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(modifier = Modifier.fillMaxWidth().height(200.dp)) {
-                        Column(modifier = Modifier.width(34.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-                            Text("100%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("50%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("0%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(modifier = Modifier.width(44.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                            Text("100%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.fillMaxWidth())
+                            Text("50%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.fillMaxWidth())
+                            Text("0%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.fillMaxWidth())
                         }
                         Canvas(modifier = Modifier.weight(1f).fillMaxSize().semantics { contentDescription = "Multi-line progress graph with ${lines.size - 1} habit lines and an overall line" }) {
                             val w = size.width; val h = size.height
@@ -250,7 +250,7 @@ fun ProgressGraphScreen(
                             }
                         }
                     }
-                    Row(modifier = Modifier.fillMaxWidth().padding(start = 34.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(start = 44.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(days.firstOrNull()?.format(graphDateFmt) ?: "", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val mid = days.getOrNull(days.size / 2)
                         Text(mid?.format(graphDateFmt) ?: "", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -281,7 +281,7 @@ fun ProgressGraphScreen(
                                     .clip(RoundedCornerShape(50)).background(if (line.isOverall) onSurface else line.color)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Text(line.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text(line.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             if (!line.isOverall) {
                                 Box(
                                     modifier = Modifier.clip(RoundedCornerShape(50))

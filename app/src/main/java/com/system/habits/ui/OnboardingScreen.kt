@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -69,7 +70,7 @@ fun OnboardingScreen(onContinue: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
-                            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(row.tile.copy(alpha = 0.25f)),
+                            modifier = Modifier.sizeIn(minWidth = 40.dp, minHeight = 40.dp).clip(RoundedCornerShape(12.dp)).background(row.tile.copy(alpha = 0.25f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(row.glyph, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = row.tile)
@@ -88,7 +89,7 @@ fun OnboardingScreen(onContinue: () -> Unit) {
             onClick = onContinue,
             shape = RoundedCornerShape(50),
             colors = ButtonDefaults.buttonColors(containerColor = scheme.primary, contentColor = scheme.onPrimary),
-            modifier = Modifier.fillMaxWidth().height(52.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
         ) {
             Text("Continue", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }

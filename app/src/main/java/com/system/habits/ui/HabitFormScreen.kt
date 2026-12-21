@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -295,7 +297,7 @@ fun HabitFormScreen(
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
                     .background(Brush.verticalGradient(listOf(Color(0xFF8B7CFF), Color(0xFF7F6BEF))), RoundedCornerShape(50.dp))
-                    .navigationBarsPadding().imePadding().height(48.dp)
+                    .navigationBarsPadding().imePadding().heightIn(min = 48.dp)
             ) {
                 Text(if (initial == null) "Add Habit" else "Save changes", style = MaterialTheme.typography.labelLarge)
             }
@@ -554,6 +556,7 @@ private fun HabitTrackingSection(form: HabitFormState) {
                 }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HabitScheduleSection(form: HabitFormState) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -562,13 +565,8 @@ private fun HabitScheduleSection(form: HabitFormState) {
                     ScheduleOptionRow(selected = form.scheduleType == ScheduleType.WEEKDAYS, title = "Selected weekdays", subtitle = "Pick the days below", onClick = { form.scheduleType = ScheduleType.WEEKDAYS })
                     if (form.scheduleType == ScheduleType.WEEKDAYS) {
                         val dayLabels = listOf(1 to "Mon", 2 to "Tue", 4 to "Wed", 8 to "Thu", 16 to "Fri", 32 to "Sat", 64 to "Sun")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            dayLabels.take(4).forEach { (bit, label) ->
-                                FilterChip(selected = (form.weekdays and bit) != 0, onClick = { form.weekdays = form.weekdays xor bit; form.scheduleError = null }, label = { Text(label) })
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            dayLabels.drop(4).forEach { (bit, label) ->
+                        FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            dayLabels.forEach { (bit, label) ->
                                 FilterChip(selected = (form.weekdays and bit) != 0, onClick = { form.weekdays = form.weekdays xor bit; form.scheduleError = null }, label = { Text(label) })
                             }
                         }
@@ -659,7 +657,7 @@ private fun HabitCategorySection(form: HabitFormState, selectedCategoryName: Str
 @Composable
 private fun HabitDeleteSection(form: HabitFormState) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { form.showDeleteConfirm = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                        OutlinedButton(onClick = { form.showDeleteConfirm = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             Text("Delete habit", color = MaterialTheme.colorScheme.error)
                         }
                         Text("Saving edits keeps the habit's history. Deleting removes the habit and all of its completions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -672,7 +670,7 @@ private fun HabitCategoryPickerDialog(form: HabitFormState, categories: List<Cat
             onDismissRequest = { form.showCategoryPicker = false },
             title = { Text("Category") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (categories.isEmpty()) {
                         Text("No categories yet. Create one from the Habits tab, then pick it here.", style = MaterialTheme.typography.bodyMedium)
                     } else {
@@ -703,7 +701,7 @@ private fun HabitTimePickerDialog(form: HabitFormState) {
         )
         Dialog(onDismissRequest = { form.showTimePicker = false }) {
             Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large) {
-                Column(modifier = Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     TimePicker(state = pickerState)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = { form.showTimePicker = false }) { Text("Cancel") }
@@ -792,9 +790,9 @@ private fun StepperRow(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        OutlinedButton(onClick = onMinus, enabled = minusEnabled, colors = readableDisabledOutlinedButtonColors()) { Text("\u2212") }
+        OutlinedButton(onClick = onMinus, enabled = minusEnabled, colors = readableDisabledOutlinedButtonColors(), modifier = Modifier.heightIn(min = 48.dp)) { Text("\u2212") }
         Text(value, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
-        OutlinedButton(onClick = onPlus, enabled = plusEnabled, colors = readableDisabledOutlinedButtonColors()) { Text("+") }
+        OutlinedButton(onClick = onPlus, enabled = plusEnabled, colors = readableDisabledOutlinedButtonColors(), modifier = Modifier.heightIn(min = 48.dp)) { Text("+") }
     }
 }
 

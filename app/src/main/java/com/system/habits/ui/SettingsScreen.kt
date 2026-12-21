@@ -17,6 +17,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,6 +45,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -160,8 +166,20 @@ fun SettingsScreen(
             Text("Settings", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             BalanceHeaderPill(balance = balance, onClick = { selectedTab = SettingsTab.BALANCE }, compact = true)
         }
-        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SettingsTab.entries.forEach { tab ->
+        // v3.6.1 zoom hardening: LazyRow so the selected tab scrolls fully
+        // into view instead of being clipped at the right edge at zoom.
+        val tabListState = rememberLazyListState()
+        LaunchedEffect(selectedTab) {
+            tabListState.scrollToItem(SettingsTab.entries.indexOf(selectedTab))
+        }
+        LazyRow(
+            state = tabListState,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items(SettingsTab.entries) { tab ->
                 val selected = selectedTab == tab
                 Box(
                     modifier = Modifier.heightIn(min = 48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
@@ -177,7 +195,7 @@ fun SettingsScreen(
             }
         }
         Column(
-            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (selectedTab) {
@@ -195,16 +213,19 @@ fun SettingsScreen(
                         ACCENT_COLORS.forEach { candidate ->
                             val selected = prefs.accentColor == candidate
                             Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(candidate))
-                                    .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
-                                    .clickable { onAccentChange(candidate) }
-                                    .semantics { contentDescription = "Accent colour" },
+                                modifier = Modifier.size(48.dp).clickable { onAccentChange(candidate) }.semantics { contentDescription = "Accent colour" },
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (selected) Text("\u2713", color = textColorFor(candidate), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(candidate))
+                                        .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) Text("\u2713", color = textColorFor(candidate), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                }
                             }
                         }
                     }
@@ -261,9 +282,9 @@ fun SettingsScreen(
                     SectionHeader("Missed-penalty grace period")
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Grace days", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                        OutlinedButton(onClick = { onGraceChange((prefs.graceDays - 1).coerceAtLeast(0)) }, enabled = prefs.graceDays > 0, colors = readableDisabledOutlinedButtonColors()) { Text("−") }
+                        OutlinedButton(onClick = { onGraceChange((prefs.graceDays - 1).coerceAtLeast(0)) }, enabled = prefs.graceDays > 0, colors = readableDisabledOutlinedButtonColors(), modifier = Modifier.heightIn(min = 48.dp)) { Text("−") }
                         Text(prefs.graceDays.toString(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 14.dp))
-                        OutlinedButton(onClick = { onGraceChange((prefs.graceDays + 1).coerceAtMost(30)) }, enabled = prefs.graceDays < 30, colors = readableDisabledOutlinedButtonColors()) { Text("+") }
+                        OutlinedButton(onClick = { onGraceChange((prefs.graceDays + 1).coerceAtMost(30)) }, enabled = prefs.graceDays < 30, colors = readableDisabledOutlinedButtonColors(), modifier = Modifier.heightIn(min = 48.dp)) { Text("+") }
                     }
                     Text("A missed day is only penalised after this many grace days. 0 = penalise from the next day, as before.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

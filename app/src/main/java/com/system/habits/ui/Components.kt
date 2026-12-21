@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -76,7 +77,7 @@ fun readableDisabledTextButtonColors() = ButtonDefaults.textButtonColors(
 fun HabitIconTile(icon: String, color: Int, size: Dp = 48.dp, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .size(size)
+            .sizeIn(minWidth = size, minHeight = size)
             .clip(RoundedCornerShape(size * 0.28f))
             .background(Color(color)),
         contentAlignment = Alignment.Center

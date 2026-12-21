@@ -201,7 +201,7 @@ fun BalanceContent(
                             Text(listOfNotNull(habitLine, transactionTypeLabel(tx.txType())).joinToString(" \u00B7 "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(Instant.ofEpochMilli(tx.occurredAt).atZone(ZoneId.systemDefault()).format(balanceDateTimeFormatter), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(BalanceLogic.formatSigned(tx.points), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (tx.points < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
+                        Text(BalanceLogic.formatSigned(tx.points), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (tx.points < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, maxLines = 2)
                     }
                 }
             }
@@ -218,6 +218,6 @@ fun BalanceContent(
 private fun BalanceMiniStat(label: String, value: String, modifier: Modifier = Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false)
+        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
     }
 }

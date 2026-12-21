@@ -110,8 +110,8 @@ fun CalendarScreen(
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 val cellTextColor = if (date.isAfter(today)) MaterialTheme.colorScheme.onSurfaceVariant else textColorForBlended(bg, MaterialTheme.colorScheme.background)
-                                Text(dayNum.toString(), style = MaterialTheme.typography.bodySmall, fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal, color = cellTextColor)
-                                if (scheduled.isNotEmpty()) Text("$doneCount/${scheduled.size}", fontSize = 10.sp, color = cellTextColor)
+                                Text(dayNum.toString(), style = MaterialTheme.typography.bodySmall, fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal, color = cellTextColor, maxLines = 1, softWrap = false)
+                                if (scheduled.isNotEmpty()) Text("$doneCount/${scheduled.size}", fontSize = 10.sp, color = cellTextColor, maxLines = 1, softWrap = false)
                                 if (notes.containsKey(date.toEpochDay())) Text("•", fontSize = 10.sp, color = if (date.isAfter(today)) MaterialTheme.colorScheme.primary else cellTextColor)
                             }
                         }
