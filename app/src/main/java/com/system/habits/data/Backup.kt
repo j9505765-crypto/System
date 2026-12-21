@@ -136,6 +136,7 @@ object Backup {
             po.put("showBalanceCard", p.showBalanceCard)
             po.put("showProgressCard", p.showProgressCard)
             po.put("graceDays", p.graceDays)
+            po.put("homeViewMode", p.homeViewMode.name)
             // No secrets are ever exported. LevelUp is local-only: cloud-sync keys
             // from older (v3.1.0 and earlier) files are ignored on import below.
             root.put("prefs", po)
@@ -290,7 +291,8 @@ object Backup {
                 showTodayCard = pObj.optBoolean("showTodayCard", true),
                 showBalanceCard = pObj.optBoolean("showBalanceCard", true),
                 showProgressCard = pObj.optBoolean("showProgressCard", true),
-                graceDays = pObj.optInt("graceDays", 0).coerceIn(0, 30)
+                graceDays = pObj.optInt("graceDays", 0).coerceIn(0, 30),
+                homeViewMode = runCatching { HomeViewMode.valueOf(pObj.optString("homeViewMode", "MONTH")) }.getOrDefault(HomeViewMode.MONTH)
             )
         }
         val categories = mutableListOf<CategoryEntity>()

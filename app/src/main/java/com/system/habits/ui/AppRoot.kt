@@ -49,6 +49,7 @@ import com.system.habits.data.DefaultSorting
 import com.system.habits.data.FullSnapshot
 import com.system.habits.data.HabitEntity
 import com.system.habits.data.HabitEventEntity
+import com.system.habits.data.HomeViewMode
 import com.system.habits.data.ThemeMode
 import com.system.habits.data.CategoryEntity
 import com.system.habits.data.DayNoteEntity
@@ -404,6 +405,7 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
     fun setAccent(color: Int) { viewModelScope.launch { repo.prefs.setAccentColor(color) } }
     fun setDensity(density: CardDensity) { viewModelScope.launch { repo.prefs.setCardDensity(density) } }
     fun setSorting(sorting: DefaultSorting) { viewModelScope.launch { repo.prefs.setDefaultSorting(sorting) } }
+    fun setHomeViewMode(mode: HomeViewMode) { viewModelScope.launch { repo.prefs.setHomeViewMode(mode) } }
 
     fun setNotifications(enabled: Boolean) {
         viewModelScope.launch {
@@ -582,10 +584,11 @@ fun SystemAppRoot(vm: SystemViewModel) {
         formHabitId = null
     }
 
-    BackHandler(enabled = formOpen || detailId != null) {
+    BackHandler(enabled = formOpen || detailId != null || tab != MainTab.DASHBOARD) {
         when {
             formOpen -> closeForm()
-            else -> detailId = null
+            detailId != null -> detailId = null
+            else -> tab = MainTab.DASHBOARD
         }
     }
 
@@ -594,37 +597,6 @@ fun SystemAppRoot(vm: SystemViewModel) {
             GlassBackground()
             Scaffold(
                 containerColor = Color.Transparent,
-                bottomBar = {
-                    NavigationBar(
-                        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
-                        tonalElevation = 0.dp
-                    ) {
-                        MainTab.entries.forEach { item ->
-                            NavigationBarItem(
-                                selected = tab == item,
-                                onClick = {
-                                    tab = item
-                                    detailId = null
-                                    closeForm()
-                                },
-                                icon = { Text(item.glyph, fontSize = 19.sp) },
-                                // Six tabs on ~360dp leave ~60dp per item: one-line
-                                // 10sp labels (softWrap off) so labels never break mid-word.
-                                label = {
-                                    Text(
-                                        item.label,
-                                        fontSize = 10.sp,
-                                        lineHeight = 12.sp,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                            )
-                        }
-                    }
-                }
             ) { padding ->
                 Box(modifier = Modifier.fillMaxSize().padding(padding)) {
                     when {
@@ -702,17 +674,29 @@ fun SystemAppRoot(vm: SystemViewModel) {
                         }
                         else -> when (tab) {
                             MainTab.DASHBOARD -> {
-                                DashboardScreen(
-                                    habits = habits,
+                                // v3.4.0 screenshot home: gear -> Settings (Balance inside),
+                                // graph icon -> multi-line progress graph, purple + -> add habit,
+                                // bottom pill switches WIDE / TABLE / MONTH views. No PRO button.
+                                val sorted = remember(habits, completionsByHabit, prefs.defaultSorting) {
+                                    sortHabits(habits, completionsByHabit, prefs.defaultSorting, LocalDate.now())
+                                }
+                                KitHomeScreen(
+                                    habits = sorted,
                                     completionsByHabit = completionsByHabit,
-                                    transactions = transactions,
+                                    skippedByHabit = skippedByHabit,
                                     prefs = prefs,
-                                    balance = balance,
-                                    onOpenBalance = { tab = MainTab.BALANCE },
+                                    onSortingChange = { vm.setSorting(it) },
+                                    onOpenSettings = { tab = MainTab.SETTINGS },
+                                    onOpenGraph = { tab = MainTab.STATISTICS },
+                                    onOpenCalendar = { tab = MainTab.CALENDAR },
+                                    onAdd = {
+                                        formHabitId = null
+                                        formIsEdit = false
+                                        formOpen = true
+                                    },
                                     onOpenHabit = { detailId = it },
-                                    onToggleToday = { habit, currentlyDone ->
-                                        vm.toggleDay(habit.id, LocalDate.now(), !currentlyDone)
-                                    }
+                                    onToggleDay = { id, date, done -> vm.toggleDay(id, date, done) },
+                                    onViewModeChange = { vm.setHomeViewMode(it) }
                                 )
                             }
                             MainTab.HABITS -> {
@@ -760,7 +744,8 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                 onToggleDay = { id, date, done -> vm.toggleDay(id, date, done) },
                                 onSetValue = { id, date, value -> vm.setValue(id, date, value) },
                                 onSetSkipped = { id, date, skipped -> vm.setSkipped(id, date, skipped) },
-                                onSaveNote = { date, note -> vm.saveNote(date, note) }
+                                onSaveNote = { date, note -> vm.saveNote(date, note) },
+                                onBack = { tab = MainTab.DASHBOARD }
                             )
                             MainTab.BALANCE -> BalanceScreen(
                                 balance = balance,
@@ -769,17 +754,12 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                 onBack = { tab = MainTab.DASHBOARD },
                                 onManualCorrection = { points, description -> vm.addManualCorrection(points, description) }
                             )
-                            MainTab.STATISTICS -> StatisticsScreen(
+                            MainTab.STATISTICS -> ProgressGraphScreen(
                                 habits = habits,
                                 completionsByHabit = completionsByHabit,
-                                accentColor = prefs.accentColor,
-                                onOpen = { detailId = it },
-                                balance = balance,
-                                totalEarned = totalEarned,
-                                totalDeducted = totalDeducted,
-                                onOpenBalance = { tab = MainTab.BALANCE },
-                                valuesByHabitDay = valuesByHabitDay,
-                                skippedByHabit = skippedByHabit
+                                skippedByHabit = skippedByHabit,
+                                onBack = { tab = MainTab.DASHBOARD },
+                                onOpenHabit = { detailId = it }
                             )
                             MainTab.SETTINGS -> SettingsScreen(
                                 prefs = prefs,
@@ -801,7 +781,13 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                 onShareProgressImage = { vm.shareProgressImage() },
                                 onShareHistoryCsv = { vm.shareHistoryCsv() },
                                 onShareTransactionsCsv = { vm.shareTransactionsCsv() },
-                                onShareStatsJson = { vm.shareStatsJson() }
+                                onShareStatsJson = { vm.shareStatsJson() },
+                                balance = balance,
+                                transactions = transactions,
+                                balanceSettings = balanceSettings,
+                                onManualCorrection = { points, description -> vm.addManualCorrection(points, description) },
+                                onBack = { tab = MainTab.DASHBOARD },
+                                onOpenCalendar = { tab = MainTab.CALENDAR }
                             )
                         }
                     }

@@ -19,6 +19,11 @@ enum class DashboardLayout { CLASSIC, COMPACT, SPLIT }
 enum class CardDensity { COMFORTABLE, COMPACT }
 enum class DefaultSorting { MANUAL, NAME, PROGRESS, STREAK }
 
+/** Home layout, mirroring the three view modes in the reference screenshots:
+ * WIDE = full-width cards with a big check button + dense history grid,
+ * TABLE = last-5-days table, MONTH = month-grid cards. */
+enum class HomeViewMode { WIDE, TABLE, MONTH }
+
 data class AppPrefs(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val accentColor: Int = 0xFF2DD4BF.toInt(),
@@ -31,7 +36,8 @@ data class AppPrefs(
     val showTodayCard: Boolean = true,
     val showBalanceCard: Boolean = true,
     val showProgressCard: Boolean = true,
-    val graceDays: Int = 0
+    val graceDays: Int = 0,
+    val homeViewMode: HomeViewMode = HomeViewMode.MONTH
 )
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "system_prefs")
@@ -52,7 +58,8 @@ class PrefsRepository(private val store: DataStore<Preferences>) {
             showTodayCard = p[SHOW_TODAY] ?: true,
             showBalanceCard = p[SHOW_BALANCE_CARD] ?: true,
             showProgressCard = p[SHOW_PROGRESS_CARD] ?: true,
-            graceDays = (p[GRACE_DAYS] ?: 0).coerceIn(0, 30)
+            graceDays = (p[GRACE_DAYS] ?: 0).coerceIn(0, 30),
+            homeViewMode = runCatching { HomeViewMode.valueOf(p[HOME_VIEW] ?: "MONTH") }.getOrDefault(HomeViewMode.MONTH)
         )
     }
 
@@ -70,6 +77,7 @@ class PrefsRepository(private val store: DataStore<Preferences>) {
         store.edit { it[SHOW_TODAY] = today; it[SHOW_BALANCE_CARD] = balance; it[SHOW_PROGRESS_CARD] = progress }
     }
     suspend fun setGraceDays(days: Int) { store.edit { it[GRACE_DAYS] = days.coerceIn(0, 30) } }
+    suspend fun setHomeViewMode(mode: HomeViewMode) { store.edit { it[HOME_VIEW] = mode.name } }
 
     suspend fun applyImportedPrefs(imported: AppPrefs) {
         store.edit { p ->
@@ -90,6 +98,7 @@ class PrefsRepository(private val store: DataStore<Preferences>) {
             p[SHOW_BALANCE_CARD] = imported.showBalanceCard
             p[SHOW_PROGRESS_CARD] = imported.showProgressCard
             p[GRACE_DAYS] = imported.graceDays.coerceIn(0, 30)
+            p[HOME_VIEW] = imported.homeViewMode.name
         }
     }
 
@@ -136,5 +145,6 @@ class PrefsRepository(private val store: DataStore<Preferences>) {
         private val SHOW_BALANCE_CARD = booleanPreferencesKey("show_balance_card")
         private val SHOW_PROGRESS_CARD = booleanPreferencesKey("show_progress_card")
         private val GRACE_DAYS = intPreferencesKey("grace_days")
+        private val HOME_VIEW = stringPreferencesKey("home_view_mode")
     }
 }

@@ -55,6 +55,8 @@ import com.system.habits.BuildConfig
 import com.system.habits.data.AppPrefs
 import com.system.habits.data.CardDensity
 import com.system.habits.data.DefaultSorting
+import com.system.habits.data.BalanceSettingsEntity
+import com.system.habits.data.BalanceTransactionEntity
 import com.system.habits.data.ThemeMode
 import java.util.Locale
 
@@ -80,12 +82,20 @@ fun SettingsScreen(
     onShareProgressImage: () -> Unit = {},
     onShareHistoryCsv: () -> Unit = {},
     onShareTransactionsCsv: () -> Unit = {},
-    onShareStatsJson: () -> Unit = {}
+    onShareStatsJson: () -> Unit = {},
+    balance: Long = 0,
+    transactions: List<BalanceTransactionEntity> = emptyList(),
+    balanceSettings: BalanceSettingsEntity? = null,
+    onManualCorrection: (Long, String) -> Unit = { _, _ -> },
+    onBack: (() -> Unit)? = null,
+    onOpenCalendar: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var showResetWarning by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
+    var showBalance by remember { mutableStateOf(false) }
+
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
@@ -128,11 +138,51 @@ fun SettingsScreen(
         }
     }
 
+    // Balance & corrections now live inside Settings (top-left gear), as
+    // requested: tapping the Balance card below swaps this screen for the
+    // full balance history + manual-correction form, with back to Settings.
+    // (Placed after every remember/launcher above so composition stays stable.)
+    if (showBalance) {
+        BalanceScreen(
+            balance = balance,
+            transactions = transactions,
+            balanceSettings = balanceSettings,
+            onBack = { showBalance = false },
+            onManualCorrection = onManualCorrection
+        )
+        return
+    }
+
     Column(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        onBack?.let { back ->
+            TextButton(onClick = back) { Text("\u2190  Back to habits") }
+        }
         Text("Settings", style = MaterialTheme.typography.headlineSmall)
+
+        SettingsCard(title = "Balance & corrections") {
+            Text(
+                BalanceLogic.formatSigned(balance) + " points",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (balance < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                "Earned " + BalanceLogic.formatSigned(BalanceLogic.totalEarned(transactions)) +
+                    " \u00B7 Deducted " + BalanceLogic.formatSigned(-BalanceLogic.totalDeducted(transactions)) +
+                    ". All rewards, penalties, charges and corrections are recorded here.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Button(onClick = { showBalance = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Open balance & corrections")
+            }
+            OutlinedButton(onClick = onOpenCalendar, modifier = Modifier.fillMaxWidth()) {
+                Text("Open calendar")
+            }
+        }
 
         SettingsCard(title = "Appearance") {
             SectionHeader("Theme")

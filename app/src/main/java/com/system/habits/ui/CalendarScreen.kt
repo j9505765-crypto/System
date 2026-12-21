@@ -50,7 +50,8 @@ fun CalendarScreen(
     onSetValue: (Long, LocalDate, Double) -> Unit,
     onSetSkipped: (Long, LocalDate, Boolean) -> Unit,
     onSaveNote: (LocalDate, String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null
 ) {
     var month by remember { mutableStateOf(YearMonth.now()) }
     var selected by remember { mutableStateOf(LocalDate.now()) }
@@ -64,6 +65,7 @@ fun CalendarScreen(
     val skippedSet = remember(completions) { completions.filter { it.isSkipped() }.map { it.habitId to it.epochDay }.toSet() }
 
     Column(modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        onBack?.let { back -> TextButton(onClick = back) { Text("\u2190  Back to habits") } }
         Text("Calendar", style = MaterialTheme.typography.headlineSmall)
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { month = month.minusYears(1) }) { Text("« Year") }
