@@ -4,6 +4,7 @@ import com.system.habits.ui.BalanceLogic
 import com.system.habits.ui.HABIT_COLORS
 import com.system.habits.ui.formatValue
 import kotlinx.coroutines.flow.Flow
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,67 +48,66 @@ class HabitRepository(
     }
 
     suspend fun ensureInitialized() {
-        lock.withLock { ensureSettingsLocked() }
+        lock.withLock { database.withTransaction { ensureSettingsLocked() } }
     }
 
     suspend fun seedIfNeeded() {
         lock.withLock {
-            ensureSettingsLocked()
-            if (prefs.current().seeded) return@withLock
-            if (habitDao.count() > 0) {
-                prefs.markSeeded()
-                return@withLock
-            }
-            val todayDate = today()
-            val zone = ZoneId.systemDefault()
-            fun daysAgo(days: Long): Long = todayDate.minusDays(days).atTime(8, 0).atZone(zone).toInstant().toEpochMilli()
-            val seeds = listOf(
-                SeedDef("Meditate", "10 minutes of mindfulness", "◎", HABIT_COLORS[0], ScheduleType.DAILY.name, 0, 1, 1, true, 450, 90, 75, 11, 50, 20),
-                SeedDef("Wake up early", "Up by 6:00 AM", "☀", HABIT_COLORS[1], ScheduleType.DAILY.name, 0, 1, 1, true, 360, 60, 80, 23, 30, 10),
-                SeedDef("Run", "Easy morning run", "▲", HABIT_COLORS[3], ScheduleType.WEEKLY.name, 0, 3, 1, false, 450, 45, 55, 37, 50, 20),
-                SeedDef("Read books", "20 pages before bed", "✎", HABIT_COLORS[6], ScheduleType.DAILY.name, 0, 1, 1, false, 450, 30, 85, 53, 40, 10),
-                SeedDef("Practice guitar", "Scales and one song", "♥", HABIT_COLORS[8], ScheduleType.WEEKDAYS.name, 1 or 4 or 16, 3, 1, false, 450, 50, 70, 71, 50, 15)
-            )
-            seeds.forEachIndexed { index, seed ->
-                val habit = HabitEntity(
-                    name = seed.name,
-                    description = seed.description,
-                    icon = seed.icon,
-                    color = seed.color,
-                    scheduleType = seed.scheduleType,
-                    weekdaysMask = seed.weekdaysMask,
-                    weeklyTarget = seed.weeklyTarget,
-                    customIntervalDays = seed.customIntervalDays,
-                    reminderEnabled = seed.reminderEnabled,
-                    reminderMinutes = seed.reminderMinutes,
-                    sortOrder = index,
-                    createdAt = daysAgo(seed.ageDays),
-                    habitType = HabitType.GOOD.name,
-                    rewardPoints = seed.reward,
-                    missedPenalty = seed.missed,
-                    // Scoring starts today: seeded past misses are never charged retroactively.
-                    scoringStartEpochDay = todayDate.toEpochDay()
-                )
-                val id = habitDao.upsert(habit)
-                val created = todayDate.minusDays(seed.ageDays)
-                var day = created
-                while (!day.isAfter(todayDate)) {
-                    if (isScheduledForSeed(seed, day)) {
-                        val pseudo = (((day.toEpochDay() * 31) + seed.salt * 101) % 100 + 100) % 100
-                        if (pseudo < seed.threshold) {
-                            completionDao.insert(
-                                CompletionEntity(
-                                    habitId = id,
-                                    epochDay = day.toEpochDay(),
-                                    completedAt = day.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
-                                )
-                            )
+            database.withTransaction {
+                ensureSettingsLocked()
+                if (!prefs.current().seeded && habitDao.count() == 0) {
+                    val todayDate = today()
+                    val zone = ZoneId.systemDefault()
+                    fun daysAgo(days: Long): Long = todayDate.minusDays(days).atTime(8, 0).atZone(zone).toInstant().toEpochMilli()
+                    val seeds = listOf(
+                        SeedDef("Meditate", "10 minutes of mindfulness", "◎", HABIT_COLORS[0], ScheduleType.DAILY.name, 0, 1, 1, true, 450, 90, 75, 11, 50, 20),
+                        SeedDef("Wake up early", "Up by 6:00 AM", "☀", HABIT_COLORS[1], ScheduleType.DAILY.name, 0, 1, 1, true, 360, 60, 80, 23, 30, 10),
+                        SeedDef("Run", "Easy morning run", "▲", HABIT_COLORS[3], ScheduleType.WEEKLY.name, 0, 3, 1, false, 450, 45, 55, 37, 50, 20),
+                        SeedDef("Read books", "20 pages before bed", "✎", HABIT_COLORS[6], ScheduleType.DAILY.name, 0, 1, 1, false, 450, 30, 85, 53, 40, 10),
+                        SeedDef("Practice guitar", "Scales and one song", "♥", HABIT_COLORS[8], ScheduleType.WEEKDAYS.name, 1 or 4 or 16, 3, 1, false, 450, 50, 70, 71, 50, 15)
+                    )
+                    seeds.forEachIndexed { index, seed ->
+                        val habit = HabitEntity(
+                            name = seed.name,
+                            description = seed.description,
+                            icon = seed.icon,
+                            color = seed.color,
+                            scheduleType = seed.scheduleType,
+                            weekdaysMask = seed.weekdaysMask,
+                            weeklyTarget = seed.weeklyTarget,
+                            customIntervalDays = seed.customIntervalDays,
+                            reminderEnabled = seed.reminderEnabled,
+                            reminderMinutes = seed.reminderMinutes,
+                            sortOrder = index,
+                            createdAt = daysAgo(seed.ageDays),
+                            habitType = HabitType.GOOD.name,
+                            rewardPoints = seed.reward,
+                            missedPenalty = seed.missed,
+                            // Scoring starts today: seeded past misses are never charged retroactively.
+                            scoringStartEpochDay = todayDate.toEpochDay()
+                        )
+                        val id = habitDao.upsert(habit)
+                        val created = todayDate.minusDays(seed.ageDays)
+                        var day = created
+                        while (!day.isAfter(todayDate)) {
+                            if (isScheduledForSeed(seed, day)) {
+                                val pseudo = (((day.toEpochDay() * 31) + seed.salt * 101) % 100 + 100) % 100
+                                if (pseudo < seed.threshold) {
+                                    completionDao.insert(
+                                        CompletionEntity(
+                                            habitId = id,
+                                            epochDay = day.toEpochDay(),
+                                            completedAt = day.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+                                        )
+                                    )
+                                }
+                            }
+                            day = day.plusDays(1)
                         }
                     }
-                    day = day.plusDays(1)
                 }
+                prefs.markSeeded()
             }
-            prefs.markSeeded()
         }
     }
 
@@ -137,57 +137,76 @@ class HabitRepository(
     }
 
     suspend fun addHabit(habit: HabitEntity): Long = lock.withLock {
-        ensureSettingsLocked()
-        val nextOrder = habitDao.maxSortOrder() + 1
-        val toSave = habit.copy(
-            id = 0,
-            sortOrder = nextOrder,
-            scoringStartEpochDay = if (habit.scoringStartEpochDay > 0) habit.scoringStartEpochDay else today().toEpochDay(),
-            createdAt = if (habit.createdAt > 0) habit.createdAt else System.currentTimeMillis()
-        )
-        habitDao.upsert(toSave)
+        database.withTransaction {
+            ensureSettingsLocked()
+            val nextOrder = habitDao.maxSortOrder() + 1
+            val toSave = habit.copy(
+                id = 0,
+                sortOrder = nextOrder,
+                scoringStartEpochDay = if (habit.scoringStartEpochDay > 0) habit.scoringStartEpochDay else today().toEpochDay(),
+                createdAt = if (habit.createdAt > 0) habit.createdAt else System.currentTimeMillis()
+            )
+            habitDao.upsert(toSave)
+        }
     }
 
     suspend fun updateHabit(habit: HabitEntity) {
         lock.withLock {
-            val existing = habitDao.byId(habit.id)
-            val merged = habit.copy(
-                scoringStartEpochDay = when {
-                    existing != null && habit.scoringStartEpochDay == 0L -> existing.scoringStartEpochDay
-                    habit.scoringStartEpochDay > 0 -> habit.scoringStartEpochDay
-                    else -> today().toEpochDay()
-                }
-            )
-            habitDao.upsert(merged)
+            database.withTransaction {
+                val existing = habitDao.byId(habit.id)
+                val merged = habit.copy(
+                    scoringStartEpochDay = when {
+                        existing != null && habit.scoringStartEpochDay == 0L -> existing.scoringStartEpochDay
+                        habit.scoringStartEpochDay > 0 -> habit.scoringStartEpochDay
+                        else -> today().toEpochDay()
+                    }
+                )
+                habitDao.update(merged)
+            }
         }
     }
 
     suspend fun deleteHabit(id: Long) {
         lock.withLock {
-            ensureSettingsLocked()
-            // Completions/events cascade; balance transactions intentionally survive (no FK, name snapshot kept).
-            habitDao.deleteById(id)
+            database.withTransaction {
+                ensureSettingsLocked()
+                // Completions/events cascade; balance transactions intentionally survive (no FK, name snapshot kept).
+                habitDao.deleteById(id)
+            }
         }
     }
 
     suspend fun moveHabit(id: Long, direction: Int) {
         lock.withLock {
-            val list = habitDao.observeAll().first()
-            val index = list.indexOfFirst { it.id == id }
-            val target = index + direction
-            if (index < 0 || target !in list.indices) return@withLock
-            val a = list[index]
-            val b = list[target]
-            habitDao.upsert(a.copy(sortOrder = b.sortOrder))
-            habitDao.upsert(b.copy(sortOrder = a.sortOrder))
+            database.withTransaction {
+                val list = habitDao.listAll()
+                val index = list.indexOfFirst { it.id == id }
+                val target = index + direction
+                if (index >= 0 && target in list.indices) {
+                    val a = list[index]
+                    val b = list[target]
+                    habitDao.update(a.copy(sortOrder = b.sortOrder))
+                    habitDao.update(b.copy(sortOrder = a.sortOrder))
+                }
+            }
         }
     }
 
+    /** The single authoritative balance: the saturating sum of saved transactions. */
+    private suspend fun authoritativeBalanceLocked(): Long =
+        balanceDao.allPoints().fold(0L) { acc, points -> BalanceLogic.saturatingAdd(acc, points) }
+
+    /**
+     * Inserts one append-only transaction and refreshes the cached settings
+     * balance from the transaction sum, inside the caller's Room transaction,
+     * so the ledger row and the balance effect always commit together or not
+     * at all. A duplicate reference key inserts nothing and changes nothing.
+     */
     private suspend fun applyTransactionLocked(tx: BalanceTransactionEntity, nowMillis: Long): Boolean {
         val settings = ensureSettingsLocked()
         val insertedId = balanceDao.insertTransaction(tx)
         if (insertedId == -1L) return false
-        val newBalance = BalanceLogic.saturatingAdd(settings.balance, tx.points)
+        val newBalance = authoritativeBalanceLocked()
         val next = BalanceLogic.adjustNextCharge(newBalance, settings.nextChargeTimestamp, nowMillis, settings.intervalMillis)
         balanceDao.upsertSettings(
             settings.copy(balance = newBalance, nextChargeTimestamp = next)
@@ -197,8 +216,9 @@ class HabitRepository(
 
     private suspend fun processAutoChargesLocked(nowMillis: Long) {
         val settings = ensureSettingsLocked()
+        val currentBalance = authoritativeBalanceLocked()
         val plan = BalanceLogic.planAutoCharges(
-            balance = settings.balance,
+            balance = currentBalance,
             lastProcessedTimestamp = settings.lastProcessedTimestamp,
             nextChargeTimestamp = settings.nextChargeTimestamp,
             chargeAmount = settings.chargeAmount,
@@ -206,9 +226,13 @@ class HabitRepository(
             nowMillis = nowMillis
         )
         if (plan.scheduledTimestamps.isEmpty()) {
-            if (plan.nextChargeTimestamp != settings.nextChargeTimestamp || plan.lastProcessedTimestamp != settings.lastProcessedTimestamp) {
+            if (plan.nextChargeTimestamp != settings.nextChargeTimestamp ||
+                plan.lastProcessedTimestamp != settings.lastProcessedTimestamp ||
+                currentBalance != settings.balance
+            ) {
                 balanceDao.upsertSettings(
                     settings.copy(
+                        balance = currentBalance,
                         lastProcessedTimestamp = plan.lastProcessedTimestamp,
                         nextChargeTimestamp = plan.nextChargeTimestamp
                     )
@@ -216,10 +240,9 @@ class HabitRepository(
             }
             return
         }
-        var insertedCount = 0
         for (ts in plan.scheduledTimestamps) {
             val date = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDate()
-            val inserted = balanceDao.insertTransaction(
+            balanceDao.insertTransaction(
                 BalanceTransactionEntity(
                     referenceKey = BalanceLogic.autoChargeRef(ts),
                     type = TransactionType.AUTO_NEGATIVE_CHARGE.name,
@@ -231,31 +254,28 @@ class HabitRepository(
                     description = "Automatic negative-balance charge"
                 )
             )
-            if (inserted != -1L) insertedCount++
         }
-        val finalBalance = if (insertedCount == plan.scheduledTimestamps.size) plan.newBalance
-        else BalanceLogic.saturatingAdd(settings.balance, -settings.chargeAmount * insertedCount)
-        val finalNext = if (finalBalance >= 0) 0L else plan.nextChargeTimestamp
+        val finalBalance = authoritativeBalanceLocked()
         balanceDao.upsertSettings(
             settings.copy(
                 balance = finalBalance,
                 lastProcessedTimestamp = plan.lastProcessedTimestamp,
-                nextChargeTimestamp = finalNext
+                nextChargeTimestamp = if (finalBalance >= 0) 0L else plan.nextChargeTimestamp
             )
         )
     }
 
     suspend fun processAutoCharges(nowMillis: Long = System.currentTimeMillis()) {
-        lock.withLock { processAutoChargesLocked(nowMillis) }
+        lock.withLock { database.withTransaction { processAutoChargesLocked(nowMillis) } }
     }
 
     suspend fun processGoodMissed(todayDate: LocalDate = today()) {
-        lock.withLock { processGoodMissedLocked(todayDate, System.currentTimeMillis()) }
+        lock.withLock { database.withTransaction { processGoodMissedLocked(todayDate, System.currentTimeMillis()) } }
     }
 
     private suspend fun processGoodMissedLocked(todayDate: LocalDate, nowMillis: Long) {
         val grace = prefs.current().graceDays
-        val habits = habitDao.observeAll().first().filter { it.isGood() && !it.archived && !it.paused }
+        val habits = habitDao.listAll().filter { it.isGood() && !it.archived && !it.paused }
         for (habit in habits) {
             val rows = completionDao.listForHabit(habit.id)
             val skippedDays = rows.filter { it.isSkipped() }.map { it.epochDay }.toSet()
@@ -300,32 +320,59 @@ class HabitRepository(
 
     suspend fun processPendingScoring(nowMillis: Long = System.currentTimeMillis()) {
         lock.withLock {
-            processGoodMissedLocked(today(), nowMillis)
-            processAutoChargesLocked(nowMillis)
+            database.withTransaction {
+                processGoodMissedLocked(today(), nowMillis)
+                processAutoChargesLocked(nowMillis)
+            }
         }
     }
 
-    suspend fun setCompleted(habitId: Long, date: LocalDate, completed: Boolean) {
-        lock.withLock {
+    /**
+     * Marks a Yes/No or Quit habit done/undone for a date.
+     * Returns the net points actually applied by this action (reward credits,
+     * undo reversals and late-missed reversals), or 0 when nothing was applied.
+     * The completion row, its transaction and the balance effect commit in one
+     * Room transaction: callers only see success (and the returned points) when
+     * the whole operation persisted. Undo appends a reversal transaction for
+     * the exact amount originally credited; history is never edited or deleted.
+     */
+    suspend fun setCompleted(habitId: Long, date: LocalDate, completed: Boolean): Long = lock.withLock {
+        database.withTransaction {
             val now = System.currentTimeMillis()
             ensureSettingsLocked()
-            val habit = habitDao.byId(habitId) ?: return@withLock
+            val habit = habitDao.byId(habitId) ?: return@withTransaction 0L
             if (habit.isQuantified()) {
                 val existing = completionDao.onDay(habitId, date.toEpochDay())
                 val target = if (completed) habit.targetValue else 0.0
-                setValueLocked(habit, date, target, existing, now)
+                val delta = setValueLocked(habit, date, target, existing, now)
                 processGoodMissedLocked(today(), now)
                 processAutoChargesLocked(now)
-                return@withLock
+                return@withTransaction delta
             }
+            var actionDelta = 0L
             val scheduled = com.system.habits.ui.isScheduledOn(habit, date)
             if (completed) {
-                completionDao.insert(CompletionEntity(habitId = habitId, epochDay = date.toEpochDay(), completedAt = now))
+                val existing = completionDao.onDay(habitId, date.toEpochDay())
+                if (existing == null) {
+                    completionDao.insert(CompletionEntity(habitId = habitId, epochDay = date.toEpochDay(), completedAt = now))
+                } else if (existing.isSkipped()) {
+                    // A skipped row occupies the unique habit+day slot: convert it
+                    // to DONE instead of letting the insert silently no-op while
+                    // scoring still paid out (balance/grid divergence).
+                    completionDao.update(existing.copy(status = "DONE", value = 0.0, completedAt = now))
+                }
+                // DONE row present now (inserted, converted, or already done).
+                // Reward exactly once per completion cycle: only when no reward
+                // of the current cycle is active in the ledger.
+                val eligible = scheduled || habit.schedule() == ScheduleType.WEEKLY
                 if (habit.isGood()) {
-                    if ((scheduled || habit.schedule() == ScheduleType.WEEKLY) && habit.rewardPoints != 0L) {
-                        applyTransactionLocked(
-                            BalanceTransactionEntity(
-                                referenceKey = BalanceLogic.goodRewardRef(habitId, date.toEpochDay()),
+                    if (eligible && habit.rewardPoints != 0L) {
+                        val baseRef = BalanceLogic.goodRewardRef(habitId, date.toEpochDay())
+                        val reversalRef = BalanceLogic.goodRewardReversalRef(habitId, date.toEpochDay())
+                        val txs = balanceDao.listForHabit(habitId)
+                        if (BalanceLogic.activeRewardTransaction(txs, habitId, baseRef, reversalRef) == null) {
+                            val tx = BalanceTransactionEntity(
+                                referenceKey = BalanceLogic.nextRewardReference(txs, habitId, baseRef, reversalRef),
                                 type = TransactionType.GOOD_COMPLETION_REWARD.name,
                                 habitId = habitId,
                                 habitName = habit.name,
@@ -333,37 +380,21 @@ class HabitRepository(
                                 epochDay = date.toEpochDay(),
                                 occurredAt = now,
                                 description = "${habit.name} completed"
-                            ), now
-                        )
+                            )
+                            if (applyTransactionLocked(tx, now)) actionDelta += tx.points
+                        }
                     }
-                    // Late completion after a missed penalty: reverse it with an appended correction (history is never edited).
-                    val missedRef = if (habit.schedule() == ScheduleType.WEEKLY) {
-                        BalanceLogic.goodMissedWeekRef(habitId, com.system.habits.ui.weekRange(date).first.toEpochDay())
-                    } else {
-                        BalanceLogic.goodMissedRef(habitId, date.toEpochDay())
-                    }
-                    val missedTx = balanceDao.byReferenceKey(missedRef)
-                    if (missedTx != null && missedTx.points < 0) {
-                        applyTransactionLocked(
-                            BalanceTransactionEntity(
-                                referenceKey = BalanceLogic.lateCompletionReversalRef(habitId, date.toEpochDay()),
-                                type = TransactionType.MANUAL_CORRECTION.name,
-                                habitId = habitId,
-                                habitName = habit.name,
-                                points = -missedTx.points,
-                                epochDay = date.toEpochDay(),
-                                occurredAt = now,
-                                description = "${habit.name} completed late — missed penalty reversed"
-                            ), now
-                        )
-                    }
+                    actionDelta += applyLateMissedReversalLocked(habit, date, now)
                 } else {
                     // Bad habit: a completion means the habit was avoided for that eligible period.
-                    if ((scheduled || habit.schedule() == ScheduleType.WEEKLY) && habit.avoidanceReward != 0L) {
+                    if (eligible && habit.avoidanceReward != 0L) {
                         val periodDay = BalanceLogic.avoidancePeriodEpochDay(habit, date)
-                        applyTransactionLocked(
-                            BalanceTransactionEntity(
-                                referenceKey = BalanceLogic.badAvoidRef(habitId, periodDay),
+                        val baseRef = BalanceLogic.badAvoidRef(habitId, periodDay)
+                        val reversalRef = BalanceLogic.badAvoidReversalRef(habitId, periodDay)
+                        val txs = balanceDao.listForHabit(habitId)
+                        if (BalanceLogic.activeRewardTransaction(txs, habitId, baseRef, reversalRef) == null) {
+                            val tx = BalanceTransactionEntity(
+                                referenceKey = BalanceLogic.nextRewardReference(txs, habitId, baseRef, reversalRef),
                                 type = TransactionType.BAD_AVOIDANCE_REWARD.name,
                                 habitId = habitId,
                                 habitName = habit.name,
@@ -371,86 +402,190 @@ class HabitRepository(
                                 epochDay = date.toEpochDay(),
                                 occurredAt = now,
                                 description = "${habit.name} avoided"
-                            ), now
-                        )
+                            )
+                            if (applyTransactionLocked(tx, now)) actionDelta += tx.points
+                        }
                     }
                 }
             } else {
-                // Undo never deletes/reverses transactions: that prevents toggle-farming and keeps history append-only.
-                completionDao.deleteOnDay(habitId, date.toEpochDay())
+                actionDelta += undoCompletionLocked(habit, date, now)
             }
             processGoodMissedLocked(today(), now)
             processAutoChargesLocked(now)
+            actionDelta
         }
     }
 
+    /**
+     * If a missed penalty was already charged for this habit/date (or week),
+     * appends its reversal exactly once, keyed to the missed transaction.
+     * Returns the points credited by the reversal, or 0.
+     */
+    private suspend fun applyLateMissedReversalLocked(habit: HabitEntity, date: LocalDate, now: Long): Long {
+        val weekly = habit.schedule() == ScheduleType.WEEKLY
+        val missedRef = if (weekly) {
+            BalanceLogic.goodMissedWeekRef(habit.id, com.system.habits.ui.weekRange(date).first.toEpochDay())
+        } else {
+            BalanceLogic.goodMissedRef(habit.id, date.toEpochDay())
+        }
+        val missedTx = balanceDao.byReferenceKey(missedRef) ?: return 0L
+        if (missedTx.points >= 0) return 0L
+        val txs = balanceDao.listForHabit(habit.id)
+        if (BalanceLogic.lateReversalAlreadyApplied(txs, habit.id, missedRef, missedTx.epochDay, weekly)) return 0L
+        val reversal = BalanceTransactionEntity(
+            referenceKey = BalanceLogic.lateReversalRefForMissed(missedRef),
+            type = TransactionType.MANUAL_CORRECTION.name,
+            habitId = habit.id,
+            habitName = habit.name,
+            points = -missedTx.points,
+            epochDay = date.toEpochDay(),
+            occurredAt = now,
+            description = "${habit.name} completed late \u2014 missed penalty reversed"
+        )
+        return if (applyTransactionLocked(reversal, now)) reversal.points else 0L
+    }
 
-    private suspend fun setValueLocked(habit: HabitEntity, date: LocalDate, newValue: Double, existing: CompletionEntity?, now: Long) {
+    /**
+     * Undo for Yes/No and Quit completions: reverses the active reward by the
+     * exact amount in the ledger (snapshot-correct even if the habit's reward
+     * setting changed since), then removes the DONE row. A SKIPPED row is left
+     * untouched. Returns the net points applied (negative for a reversal).
+     */
+    private suspend fun undoCompletionLocked(habit: HabitEntity, date: LocalDate, now: Long): Long {
+        val existing = completionDao.onDay(habit.id, date.toEpochDay()) ?: return 0L
+        if (existing.isSkipped()) return 0L
+        var delta = 0L
+        val txs = balanceDao.listForHabit(habit.id)
+        if (habit.isGood()) {
+            val baseRef = BalanceLogic.goodRewardRef(habit.id, date.toEpochDay())
+            val reversalRef = BalanceLogic.goodRewardReversalRef(habit.id, date.toEpochDay())
+            val active = BalanceLogic.activeRewardTransaction(txs, habit.id, baseRef, reversalRef)
+            if (active != null) {
+                val tx = BalanceTransactionEntity(
+                    referenceKey = BalanceLogic.reversalReferenceFor(active.referenceKey, baseRef, reversalRef),
+                    type = TransactionType.MANUAL_CORRECTION.name,
+                    habitId = habit.id,
+                    habitName = habit.name,
+                    points = -active.points,
+                    epochDay = date.toEpochDay(),
+                    occurredAt = now,
+                    description = "${habit.name} completion undone"
+                )
+                if (applyTransactionLocked(tx, now)) delta += tx.points
+            }
+        } else {
+            val periodDay = BalanceLogic.avoidancePeriodEpochDay(habit, date)
+            val baseRef = BalanceLogic.badAvoidRef(habit.id, periodDay)
+            val reversalRef = BalanceLogic.badAvoidReversalRef(habit.id, periodDay)
+            val active = BalanceLogic.activeRewardTransaction(txs, habit.id, baseRef, reversalRef)
+            if (active != null) {
+                val tx = BalanceTransactionEntity(
+                    referenceKey = BalanceLogic.reversalReferenceFor(active.referenceKey, baseRef, reversalRef),
+                    type = TransactionType.MANUAL_CORRECTION.name,
+                    habitId = habit.id,
+                    habitName = habit.name,
+                    points = -active.points,
+                    epochDay = date.toEpochDay(),
+                    occurredAt = now,
+                    description = "${habit.name} avoided undone"
+                )
+                if (applyTransactionLocked(tx, now)) delta += tx.points
+            }
+        }
+        completionDao.deleteOnDay(habit.id, date.toEpochDay())
+        return delta
+    }
+
+    /**
+     * Writes a Count/Measure value and applies the scoring delta between the
+     * old and new value. Every delta gets a fresh generation-suffixed
+     * reference, so lowering a value below target (or back to zero on undo)
+     * really deducts, and raising it again really credits — exactly once per
+     * saved transition. Returns the net points actually applied.
+     */
+    private suspend fun setValueLocked(habit: HabitEntity, date: LocalDate, newValue: Double, existing: CompletionEntity?, now: Long): Long {
         val value = newValue.coerceAtLeast(0.0)
-        val oldValue = existing?.value ?: 0.0
-        val row = CompletionEntity(habitId = habit.id, epochDay = date.toEpochDay(), completedAt = now, value = value, status = "DONE")
-        if (existing == null) completionDao.insert(row) else completionDao.update(existing.copy(value = value, status = "DONE", completedAt = now))
-        if (!habit.isGood()) return
+        val oldValue = if (existing != null && !existing.isSkipped()) existing.value else 0.0
+        if (value <= 0.0) {
+            if (existing != null) completionDao.deleteOnDay(habit.id, date.toEpochDay())
+        } else {
+            val row = CompletionEntity(habitId = habit.id, epochDay = date.toEpochDay(), completedAt = now, value = value, status = "DONE")
+            if (existing == null) completionDao.insert(row) else completionDao.update(existing.copy(value = value, status = "DONE", completedAt = now))
+        }
+        if (!habit.isGood()) return 0L
+        var applied = 0L
         val delta = BalanceLogic.valuePoints(habit, value) - BalanceLogic.valuePoints(habit, oldValue)
         if (delta != 0L) {
-            val ref = when (habit.countRuleEnum()) {
-                com.system.habits.data.CountMeasureRule.PROPORTIONAL ->
-                    BalanceLogic.proportionalRef(habit.id, date.toEpochDay(), oldValue, value, now)
-                else -> BalanceLogic.countTargetRef(habit.id, date.toEpochDay())
-            }
-            applyTransactionLocked(
-                BalanceTransactionEntity(
-                    referenceKey = ref,
-                    type = if (delta > 0) TransactionType.GOOD_COMPLETION_REWARD.name else TransactionType.MANUAL_CORRECTION.name,
-                    habitId = habit.id, habitName = habit.name, points = delta,
-                    epochDay = date.toEpochDay(), occurredAt = now,
-                    description = "${habit.name} ${formatValue(value)}${if (habit.unit.isNotBlank()) " " + habit.unit else ""}"
-                ), now
+            val txs = balanceDao.listForHabit(habit.id)
+            val tx = BalanceTransactionEntity(
+                referenceKey = BalanceLogic.valueDeltaReference(
+                    txs, habit.id, date.toEpochDay(),
+                    habit.countRuleEnum() == com.system.habits.data.CountMeasureRule.PROPORTIONAL
+                ),
+                type = if (delta > 0) TransactionType.GOOD_COMPLETION_REWARD.name else TransactionType.MANUAL_CORRECTION.name,
+                habitId = habit.id, habitName = habit.name, points = delta,
+                epochDay = date.toEpochDay(), occurredAt = now,
+                description = "${habit.name} ${formatValue(value)}${if (habit.unit.isNotBlank()) " " + habit.unit else ""}"
             )
+            if (applyTransactionLocked(tx, now)) applied += delta
         }
         // Late completion reversal when reaching target after a missed penalty.
         if (value >= habit.targetValue && habit.targetValue > 0) {
-            val missedRef = BalanceLogic.goodMissedRef(habit.id, date.toEpochDay())
-            val missedTx = balanceDao.byReferenceKey(missedRef)
-            if (missedTx != null && missedTx.points < 0) {
-                applyTransactionLocked(
-                    BalanceTransactionEntity(
-                        referenceKey = BalanceLogic.lateCompletionReversalRef(habit.id, date.toEpochDay()),
-                        type = TransactionType.MANUAL_CORRECTION.name,
-                        habitId = habit.id, habitName = habit.name, points = -missedTx.points,
-                        epochDay = date.toEpochDay(), occurredAt = now,
-                        description = "${habit.name} reached target late \u2014 missed penalty reversed"
-                    ), now
-                )
-            }
+            applied += applyLateMissedReversalLocked(habit, date, now)
         }
+        return applied
     }
 
-    suspend fun setValue(habitId: Long, date: LocalDate, value: Double) {
-        lock.withLock {
+    suspend fun setValue(habitId: Long, date: LocalDate, value: Double): Long = lock.withLock {
+        database.withTransaction {
             val now = System.currentTimeMillis()
             ensureSettingsLocked()
-            val habit = habitDao.byId(habitId) ?: return@withLock
+            val habit = habitDao.byId(habitId) ?: return@withTransaction 0L
             val existing = completionDao.onDay(habitId, date.toEpochDay())
-            setValueLocked(habit, date, value, existing, now)
+            val delta = setValueLocked(habit, date, value, existing, now)
             processGoodMissedLocked(today(), now)
             processAutoChargesLocked(now)
+            delta
         }
     }
 
-    suspend fun setSkipped(habitId: Long, date: LocalDate, skipped: Boolean) {
-        lock.withLock {
+    /**
+     * Skips or un-skips a day. Skipping a day that was DONE first reverses its
+     * reward with an appended correction, so the completion grid, the ledger
+     * and the balance can never disagree. Returns net points applied.
+     */
+    suspend fun setSkipped(habitId: Long, date: LocalDate, skipped: Boolean): Long = lock.withLock {
+        database.withTransaction {
             val now = System.currentTimeMillis()
             ensureSettingsLocked()
+            val habit = habitDao.byId(habitId) ?: return@withTransaction 0L
+            var delta = 0L
             val existing = completionDao.onDay(habitId, date.toEpochDay())
             if (skipped) {
-                val row = CompletionEntity(habitId = habitId, epochDay = date.toEpochDay(), completedAt = now, value = 0.0, status = "SKIPPED")
-                if (existing == null) completionDao.insert(row) else completionDao.update(existing.copy(status = "SKIPPED", value = 0.0))
+                when {
+                    existing == null -> completionDao.insert(
+                        CompletionEntity(habitId = habitId, epochDay = date.toEpochDay(), completedAt = now, value = 0.0, status = "SKIPPED")
+                    )
+                    !existing.isSkipped() -> {
+                        // Reverse any reward for the DONE row (helpers also remove it),
+                        // then record the skip in its place.
+                        delta += if (habit.isQuantified()) {
+                            setValueLocked(habit, date, 0.0, existing, now)
+                        } else {
+                            undoCompletionLocked(habit, date, now)
+                        }
+                        completionDao.insert(
+                            CompletionEntity(habitId = habitId, epochDay = date.toEpochDay(), completedAt = now, value = 0.0, status = "SKIPPED")
+                        )
+                    }
+                    else -> Unit // already skipped
+                }
             } else if (existing != null && existing.isSkipped()) {
                 completionDao.deleteOnDay(habitId, date.toEpochDay())
             }
             processGoodMissedLocked(today(), now)
             processAutoChargesLocked(now)
+            delta
         }
     }
 
@@ -473,11 +608,19 @@ class HabitRepository(
         else noteDao.upsert(DayNoteEntity(epochDay = epochDay, note = note.trim(), updatedAt = System.currentTimeMillis()))
     }
 
-    suspend fun recordOccurrence(habitId: Long, date: LocalDate = today(), nowMillis: Long = System.currentTimeMillis()) {
-        lock.withLock {
-            val habit = habitDao.byId(habitId) ?: return@withLock
-            if (!habit.isBad()) return@withLock
+    /**
+     * Records one bad-habit occurrence and applies its penalty per the habit's
+     * frequency rule. Per-day and custom references carry a generation suffix
+     * counted from the ledger, so undo-then-record-again penalises again
+     * exactly once instead of colliding with the undone entry. Returns the
+     * points applied (negative) or 0.
+     */
+    suspend fun recordOccurrence(habitId: Long, date: LocalDate = today(), nowMillis: Long = System.currentTimeMillis()): Long = lock.withLock {
+        database.withTransaction {
+            val habit = habitDao.byId(habitId) ?: return@withTransaction 0L
+            if (!habit.isBad()) return@withTransaction 0L
             ensureSettingsLocked()
+            var delta = 0L
             val prior = eventDao.occurrenceCountOnDay(habitId, date.toEpochDay())
             val eventId = eventDao.insert(
                 HabitEventEntity(
@@ -489,87 +632,107 @@ class HabitRepository(
                     penaltyPoints = 0
                 )
             )
-            if (eventId == -1L) return@withLock
-            val penalize = BalanceLogic.shouldPenalizeOccurrence(habit.penaltyFreq(), prior, habit.customPenaltyEvery)
-            if (penalize && habit.occurrencePenalty != 0L) {
-                val ref = when (habit.penaltyFreq()) {
-                    PenaltyFrequency.PER_OCCURRENCE -> BalanceLogic.badOccurrenceRef(eventId)
-                    PenaltyFrequency.PER_DAY -> BalanceLogic.badOccurrenceDayRef(habitId, date.toEpochDay())
-                    PenaltyFrequency.CUSTOM -> BalanceLogic.badOccurrenceCustomRef(habitId, date.toEpochDay(), prior + 1)
-                }
-                val points = -habit.occurrencePenalty.coerceAtLeast(0)
-                val applied = applyTransactionLocked(
-                    BalanceTransactionEntity(
-                        referenceKey = ref,
-                        type = TransactionType.BAD_OCCURRENCE_PENALTY.name,
-                        habitId = habitId,
-                        habitName = habit.name,
-                        points = points,
-                        epochDay = date.toEpochDay(),
-                        occurredAt = nowMillis,
-                        description = "${habit.name} occurred"
-                    ), nowMillis
-                )
-                if (applied) {
-                    eventDao.update(
-                        HabitEventEntity(
-                            id = eventId,
+            if (eventId != -1L) {
+                val penalize = BalanceLogic.shouldPenalizeOccurrence(habit.penaltyFreq(), prior, habit.customPenaltyEvery)
+                if (penalize && habit.occurrencePenalty != 0L) {
+                    val txs = balanceDao.listForHabit(habitId)
+                    val ref = when (habit.penaltyFreq()) {
+                        PenaltyFrequency.PER_OCCURRENCE -> BalanceLogic.badOccurrenceRef(eventId)
+                        PenaltyFrequency.PER_DAY -> {
+                            val base = BalanceLogic.badOccurrenceDayRef(habitId, date.toEpochDay())
+                            val generation = txs.count { it.referenceKey == base || it.referenceKey.startsWith("$base:") }
+                            "$base:g$generation"
+                        }
+                        PenaltyFrequency.CUSTOM -> {
+                            val prefix = "bad-occ-custom:$habitId:${date.toEpochDay()}:"
+                            val generation = txs.count { it.referenceKey.startsWith(prefix) }
+                            "${prefix}${prior + 1}:g$generation"
+                        }
+                    }
+                    val points = -habit.occurrencePenalty.coerceAtLeast(0)
+                    val applied = applyTransactionLocked(
+                        BalanceTransactionEntity(
+                            referenceKey = ref,
+                            type = TransactionType.BAD_OCCURRENCE_PENALTY.name,
                             habitId = habitId,
+                            habitName = habit.name,
+                            points = points,
                             epochDay = date.toEpochDay(),
                             occurredAt = nowMillis,
-                            occurrenceCount = 1,
-                            description = "${habit.name} occurred",
-                            penaltyPoints = points
-                        )
+                            description = "${habit.name} occurred"
+                        ), nowMillis
                     )
+                    if (applied) {
+                        delta = points
+                        eventDao.update(
+                            HabitEventEntity(
+                                id = eventId,
+                                habitId = habitId,
+                                epochDay = date.toEpochDay(),
+                                occurredAt = nowMillis,
+                                occurrenceCount = 1,
+                                description = "${habit.name} occurred",
+                                penaltyPoints = points
+                            )
+                        )
+                    }
                 }
             }
             processAutoChargesLocked(nowMillis)
+            delta
         }
     }
 
-    suspend fun removeLastOccurrence(habitId: Long, date: LocalDate = today()) {
-        lock.withLock {
+    /**
+     * Undoes the latest occurrence for a day, reversing its penalty with an
+     * appended correction when one was charged. Returns points applied.
+     */
+    suspend fun removeLastOccurrence(habitId: Long, date: LocalDate = today()): Long = lock.withLock {
+        database.withTransaction {
             val now = System.currentTimeMillis()
             val habit = habitDao.byId(habitId)
-            val latest = eventDao.latestOnDay(habitId, date.toEpochDay()) ?: return@withLock
+            val latest = eventDao.latestOnDay(habitId, date.toEpochDay()) ?: return@withTransaction 0L
+            var delta = 0L
             if (latest.penaltyPoints != 0L) {
-                applyTransactionLocked(
-                    BalanceTransactionEntity(
-                        referenceKey = BalanceLogic.occurrenceUndoRef(latest.id),
-                        type = TransactionType.MANUAL_CORRECTION.name,
-                        habitId = habitId,
-                        habitName = habit?.name ?: "",
-                        points = -latest.penaltyPoints,
-                        epochDay = date.toEpochDay(),
-                        occurredAt = now,
-                        description = "Occurrence undone for ${habit?.name ?: "habit"}"
-                    ), now
+                val tx = BalanceTransactionEntity(
+                    referenceKey = BalanceLogic.occurrenceUndoRef(latest.id),
+                    type = TransactionType.MANUAL_CORRECTION.name,
+                    habitId = habitId,
+                    habitName = habit?.name ?: "",
+                    points = -latest.penaltyPoints,
+                    epochDay = date.toEpochDay(),
+                    occurredAt = now,
+                    description = "Occurrence undone for ${habit?.name ?: "habit"}"
                 )
+                if (applyTransactionLocked(tx, now)) delta = tx.points
             }
             eventDao.deleteById(latest.id)
             processAutoChargesLocked(now)
+            delta
         }
     }
 
     suspend fun manualCorrection(points: Long, description: String, date: LocalDate = today()) {
         lock.withLock {
-            val now = System.currentTimeMillis()
-            ensureSettingsLocked()
-            if (points == 0L) return@withLock
-            applyTransactionLocked(
-                BalanceTransactionEntity(
-                    referenceKey = "manual:${now}:${UUID.randomUUID()}",
-                    type = TransactionType.MANUAL_CORRECTION.name,
-                    habitId = null,
-                    habitName = "",
-                    points = points,
-                    epochDay = date.toEpochDay(),
-                    occurredAt = now,
-                    description = description.ifBlank { "Manual correction" }
-                ), now
-            )
-            processAutoChargesLocked(now)
+            database.withTransaction {
+                val now = System.currentTimeMillis()
+                ensureSettingsLocked()
+                if (points != 0L) {
+                    applyTransactionLocked(
+                        BalanceTransactionEntity(
+                            referenceKey = "manual:${now}:${UUID.randomUUID()}",
+                            type = TransactionType.MANUAL_CORRECTION.name,
+                            habitId = null,
+                            habitName = "",
+                            points = points,
+                            epochDay = date.toEpochDay(),
+                            occurredAt = now,
+                            description = description.ifBlank { "Manual correction" }
+                        ), now
+                    )
+                    processAutoChargesLocked(now)
+                }
+            }
         }
     }
 
@@ -579,20 +742,22 @@ class HabitRepository(
      * on the next launch. Reminder alarms are cancelled by the caller per habit id. */
     suspend fun resetAllUserData() {
         lock.withLock {
-            eventDao.deleteAll()
-            completionDao.deleteAll()
-            habitDao.deleteAll()
-            balanceDao.deleteAllTransactions()
-            balanceDao.deleteAllSettings()
-            categoryDao.deleteAll()
-            noteDao.deleteAll()
-            balanceDao.upsertSettings(
-                BalanceSettingsEntity(
-                    id = 1,
-                    balance = 0,
-                    processingStartEpochDay = today().toEpochDay()
+            database.withTransaction {
+                eventDao.deleteAll()
+                completionDao.deleteAll()
+                habitDao.deleteAll()
+                balanceDao.deleteAllTransactions()
+                balanceDao.deleteAllSettings()
+                categoryDao.deleteAll()
+                noteDao.deleteAll()
+                balanceDao.upsertSettings(
+                    BalanceSettingsEntity(
+                        id = 1,
+                        balance = 0,
+                        processingStartEpochDay = today().toEpochDay()
+                    )
                 )
-            )
+            }
             prefs.resetAll()
         }
     }
@@ -618,6 +783,7 @@ class HabitRepository(
 
     suspend fun replaceAll(snapshot: FullSnapshot) {
         lock.withLock {
+            database.withTransaction {
             val now = System.currentTimeMillis()
             habitDao.deleteAll()
             noteDao.deleteAll()
@@ -672,8 +838,13 @@ class HabitRepository(
                     )
                 )
             }
-            val restoredBalance = snapshot.balanceSettings?.balance
-                ?: snapshot.transactions.fold(0L) { acc, tx -> BalanceLogic.saturatingAdd(acc, tx.points) }
+            // Balance is always the ledger sum; a legacy cached value can never
+            // resurrect a drifted balance over the restored transactions.
+            val restoredBalance = if (snapshot.transactions.isNotEmpty()) {
+                BalanceLogic.balanceFromTransactions(snapshot.transactions)
+            } else {
+                snapshot.balanceSettings?.balance ?: 0L
+            }
             val baseSettings = snapshot.balanceSettings ?: BalanceSettingsEntity(
                 processingStartEpochDay = today().toEpochDay()
             )
@@ -688,6 +859,7 @@ class HabitRepository(
             )
             // Catch up any due negative-balance intervals from the restored timestamps, exactly once each.
             processAutoChargesLocked(now)
+            }
         }
     }
 

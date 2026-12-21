@@ -1,14 +1,41 @@
-# LevelUp — Personal Habit Tracker (Android v3.2.0)
+# LevelUp — Personal Habit Tracker (Android v3.3.0)
 
 LevelUp is a premium, completely local Android habit tracker built with
-Kotlin and Jetpack Compose. v3.2.0 upgrades the v3.1.0 release in the
+Kotlin and Jetpack Compose. v3.3.0 upgrades the v3.2.0 release in the
 same codebase: **same package `com.system.habits`**, same local data,
 same install. Upgrading keeps all habits, history, Balance,
 transactions, settings and reminders — no database schema change.
 
-Package: `com.system.habits` · Version `3.2.0` (`versionCode 6`) · minSdk 26 · targetSdk 34
+Package: `com.system.habits` · Version `3.3.0` (`versionCode 7`) · minSdk 26 · targetSdk 34
 
-## What's new in v3.2.0
+## What's new in v3.3.0
+
+- **Habit engine / points fix (correctness first).** Marking a habit Done
+  now credits its configured reward in the same atomic Room transaction as
+  the completion row, and the displayed Balance is always the sum of the
+  saved transactions — no separate cached value can drift. Undo appends an
+  exact reversal, re-completion pays exactly once (double taps, restarts
+  and recompositions cannot double-reward), and missed-day penalties apply
+  once per scheduled habit/date, respecting grace, skip and pause.
+  Count/Measure corrections (lowering a value, skip-after-done, converting
+  a skipped day) now settle the ledger correctly too. Editing or
+  reordering a habit no longer risks its history: updates use a true
+  `@Update` instead of REPLACE, which previously cascade-deleted
+  completions. A small glass points pill (+20 / −10 …) above the bottom
+  navigation confirms the actual persisted delta; a failed save shows
+  "Couldn't save — try again" instead of a false success. The negative
+  -25-per-24h rule, Reset App, reminders, package ID and local-only
+  operation are unchanged; there is no database schema change (still
+  Room v3), so existing data upgrades in place.
+- **Engine test suite.** 23 new Robolectric repository tests run the real
+  Room database end-to-end (completion, undo/re-complete, missed and
+  unscheduled days, grace/skip, weekly late reversal, config-change
+  immutability, multiple habits, bad-habit rules, quantified up/down
+  corrections, negative-balance charges, a DB-failure rollback via fault
+  injection, restart/reopen persistence, Reset wipe persistence, and
+  grid/statistics agreement), on top of the existing 49 unit tests.
+
+## What's new in v3.2.0 (carried over)
 
 - **Completely local.** All GitHub backup/sync functionality, settings,
   client code and background backup jobs are removed — there is no cloud
@@ -163,8 +190,9 @@ Chosen patterns, and why:
 ## Data & migration
 
 Room database v3 migrates safely from v1/v2 (adds tracking types,
-categories, notes, schedule extensions). v3.2.0 makes **no database
-schema change** (still Room v3): upgrading only removes the old
+categories, notes, schedule extensions). v3.2.0 and v3.3.0 make **no
+database schema change** (still Room v3): upgrading the v3.2.0 release
+only removes the old
 cloud-sync preference keys, stored GitHub secrets, cached safety-backup
 file and legacy backup job. Existing reminder fields are carried forward
 untouched. The package ID is unchanged, so this installs as an update

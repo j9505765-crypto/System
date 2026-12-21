@@ -15,6 +15,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,8 +66,26 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
+/** Points feedback shown only after the repository operation has persisted.
+ * delta is the net points the action actually applied; isError means the save
+ * failed and no success state may be shown. */
+data class PointsFeedback(val delta: Long, val isError: Boolean, val atMillis: Long)
+
 class SystemViewModel(private val app: SystemApplication) : ViewModel() {
     private val repo = app.repository
+
+    private val _pointsFeedback = MutableStateFlow<PointsFeedback?>(null)
+    val pointsFeedback: kotlinx.coroutines.flow.StateFlow<PointsFeedback?> = _pointsFeedback
+
+    private fun reportScoringOutcome(delta: Long) {
+        if (delta != 0L) {
+            _pointsFeedback.value = PointsFeedback(delta, false, System.currentTimeMillis())
+        }
+    }
+
+    private fun reportScoringFailure() {
+        _pointsFeedback.value = PointsFeedback(0L, true, System.currentTimeMillis())
+    }
 
     val habits: StateFlow<List<HabitEntity>> = repo.habitsFlow.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
@@ -105,22 +130,37 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
 
     fun toggleDay(habitId: Long, date: LocalDate, completed: Boolean) {
         viewModelScope.launch {
-            repo.setCompleted(habitId, date, completed)
-            WidgetUpdater.updateAllAsync(app.applicationContext)
+            try {
+                val delta = repo.setCompleted(habitId, date, completed)
+                WidgetUpdater.updateAllAsync(app.applicationContext)
+                reportScoringOutcome(delta)
+            } catch (e: Exception) {
+                reportScoringFailure()
+            }
         }
     }
 
     fun setValue(habitId: Long, date: LocalDate, value: Double) {
         viewModelScope.launch {
-            repo.setValue(habitId, date, value)
-            WidgetUpdater.updateAllAsync(app.applicationContext)
+            try {
+                val delta = repo.setValue(habitId, date, value)
+                WidgetUpdater.updateAllAsync(app.applicationContext)
+                reportScoringOutcome(delta)
+            } catch (e: Exception) {
+                reportScoringFailure()
+            }
         }
     }
 
     fun setSkipped(habitId: Long, date: LocalDate, skipped: Boolean) {
         viewModelScope.launch {
-            repo.setSkipped(habitId, date, skipped)
-            WidgetUpdater.updateAllAsync(app.applicationContext)
+            try {
+                val delta = repo.setSkipped(habitId, date, skipped)
+                WidgetUpdater.updateAllAsync(app.applicationContext)
+                reportScoringOutcome(delta)
+            } catch (e: Exception) {
+                reportScoringFailure()
+            }
         }
     }
 
@@ -208,7 +248,7 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
         val today = LocalDate.now()
         val (wFrom, wTo) = weekRange(today)
         val (mFrom, mTo) = monthRange(today)
-        val bal = balanceSettings.value?.balance ?: transactions.value.fold(0L) { a, tx -> BalanceLogic.saturatingAdd(a, tx.points) }
+        val bal = transactions.value.fold(0L) { a, tx -> BalanceLogic.saturatingAdd(a, tx.points) }
         val text = buildString {
             appendLine("LevelUp progress")
             appendLine("Today: ${periodPercent(today, today)}%")
@@ -222,7 +262,7 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
     fun shareProgressImage() {
         val today = LocalDate.now()
         val (wFrom, wTo) = weekRange(today)
-        val bal = balanceSettings.value?.balance ?: transactions.value.fold(0L) { a, tx -> BalanceLogic.saturatingAdd(a, tx.points) }
+        val bal = transactions.value.fold(0L) { a, tx -> BalanceLogic.saturatingAdd(a, tx.points) }
         val done = doneDatesByHabit()
         val lines = habits.value.filter { !it.archived && !it.paused }.take(8).map { habit ->
             val streaks = computeStreaks(habit, done[habit.id] ?: emptySet(), today)
@@ -326,22 +366,37 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
 
     fun recordOccurrence(habitId: Long) {
         viewModelScope.launch {
-            repo.recordOccurrence(habitId, LocalDate.now())
-            WidgetUpdater.updateAllAsync(app.applicationContext)
+            try {
+                val delta = repo.recordOccurrence(habitId, LocalDate.now())
+                WidgetUpdater.updateAllAsync(app.applicationContext)
+                reportScoringOutcome(delta)
+            } catch (e: Exception) {
+                reportScoringFailure()
+            }
         }
     }
 
     fun undoOccurrence(habitId: Long) {
         viewModelScope.launch {
-            repo.removeLastOccurrence(habitId, LocalDate.now())
-            WidgetUpdater.updateAllAsync(app.applicationContext)
+            try {
+                val delta = repo.removeLastOccurrence(habitId, LocalDate.now())
+                WidgetUpdater.updateAllAsync(app.applicationContext)
+                reportScoringOutcome(delta)
+            } catch (e: Exception) {
+                reportScoringFailure()
+            }
         }
     }
 
     fun addManualCorrection(points: Long, description: String) {
         viewModelScope.launch {
-            repo.manualCorrection(points, description, LocalDate.now())
-            WidgetUpdater.updateAllAsync(app.applicationContext)
+            try {
+                repo.manualCorrection(points, description, LocalDate.now())
+                WidgetUpdater.updateAllAsync(app.applicationContext)
+                reportScoringOutcome(points)
+            } catch (e: Exception) {
+                reportScoringFailure()
+            }
         }
     }
 
@@ -430,7 +485,7 @@ private fun GlassBackground() {
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(scheme.background, scheme.surfaceVariant.copy(alpha = 0.30f), scheme.background)
+                    listOf(scheme.background, scheme.surfaceVariant.copy(alpha = 0.45f), scheme.background)
                 )
             )
     ) {
@@ -471,10 +526,25 @@ fun SystemAppRoot(vm: SystemViewModel) {
     val balanceSettings by vm.balanceSettings.collectAsState()
     val categories by vm.categories.collectAsState()
     val notes by vm.notes.collectAsState()
+    val pointsFeedback by vm.pointsFeedback.collectAsState()
+    var feedbackVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(pointsFeedback?.atMillis) {
+        val feedback = pointsFeedback
+        if (feedback != null) {
+            feedbackVisible = true
+            delay(2600)
+            if (pointsFeedback?.atMillis == feedback.atMillis) {
+                feedbackVisible = false
+            }
+        }
+    }
     val transactionBalance = remember(transactions) {
         transactions.fold(0L) { acc, tx -> BalanceLogic.saturatingAdd(acc, tx.points) }
     }
-    val balance = balanceSettings?.balance ?: transactionBalance
+    // The displayed balance is always the sum of saved transactions — the one
+    // authoritative source. The cached settings balance is only scheduling
+    // state for automatic charges and is reconciled from the ledger on write.
+    val balance = transactionBalance
     val totalEarned = remember(transactions) { BalanceLogic.totalEarned(transactions) }
     val totalDeducted = remember(transactions) { BalanceLogic.totalDeducted(transactions) }
     val transactionsByHabit = remember(transactions) { transactions.groupBy { it.habitId } }
@@ -734,6 +804,34 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                 onShareStatsJson = { vm.shareStatsJson() }
                             )
                         }
+                    }
+                }
+            }
+            val feedback = pointsFeedback
+            AnimatedVisibility(
+                visible = feedbackVisible && feedback != null,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut(),
+                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 92.dp)
+            ) {
+                val current = feedback
+                if (current != null) {
+                    Surface(
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
+                        shadowElevation = 8.dp
+                    ) {
+                        Text(
+                            text = if (current.isError) "Couldn\u2019t save \u2014 try again" else "${BalanceLogic.formatSigned(current.delta)} points",
+                            style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = when {
+                                current.isError || current.delta < 0 -> androidx.compose.material3.MaterialTheme.colorScheme.error
+                                else -> androidx.compose.material3.MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                        )
                     }
                 }
             }

@@ -252,7 +252,7 @@ fun HabitFormScreen(
     }
     val reminderSummary = if (!form.reminderEnabled) "Off" else "$scheduleLabel \u00B7 ${formatMinutes(form.reminderMinutes)}"
 
-    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             HabitFormHeader(isNew = initial == null, onBack = onBack)
             Column(
@@ -327,7 +327,7 @@ fun HabitFormScreen(
 @Composable
 private fun HabitFormHeader(isNew: Boolean, onBack: () -> Unit) {
             Column(
-                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(top = 10.dp, bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)).padding(top = 10.dp, bottom = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(

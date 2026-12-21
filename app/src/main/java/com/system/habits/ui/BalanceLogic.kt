@@ -216,6 +216,117 @@ object BalanceLogic {
         }
     }
 
+    /** Authoritative balance: the saturating sum of every saved transaction. */
+    fun balanceFromTransactions(transactions: List<com.system.habits.data.BalanceTransactionEntity>): Long =
+        transactions.fold(0L) { acc, tx -> saturatingAdd(acc, tx.points) }
+
+    fun goodRewardReversalRef(habitId: Long, epochDay: Long) = "good-reward-reversal:$habitId:$epochDay"
+    fun badAvoidReversalRef(habitId: Long, periodEpochDay: Long) = "bad-avoid-reversal:$habitId:$periodEpochDay"
+    fun lateReversalRefForMissed(missedRef: String) = "good-missed-reversal:$missedRef"
+
+    /** Cycle index encoded in a reward reference: 0 for the plain base key, n for base:cN. */
+    fun rewardCycleOf(referenceKey: String, baseRef: String): Int? = when {
+        referenceKey == baseRef -> 0
+        referenceKey.startsWith("$baseRef:c") -> referenceKey.removePrefix("$baseRef:c").toIntOrNull()
+        else -> null
+    }
+
+    fun rewardRefForCycle(baseRef: String, cycle: Int): String =
+        if (cycle <= 0) baseRef else "$baseRef:c$cycle"
+
+    /**
+     * The currently active reward for one habit/day (or avoidance period), if any.
+     * Rewards and their reversals share the same cycle suffix, so any number of
+     * complete -> undo -> complete cycles stays exactly-once: a cycle is active
+     * when its reward exists and its reversal does not.
+     */
+    fun activeRewardTransaction(
+        transactions: List<com.system.habits.data.BalanceTransactionEntity>,
+        habitId: Long,
+        baseRef: String,
+        reversalBaseRef: String
+    ): com.system.habits.data.BalanceTransactionEntity? {
+        val reversedCycles = transactions
+            .filter { it.habitId == habitId }
+            .mapNotNull { rewardCycleOf(it.referenceKey, reversalBaseRef) }
+            .toSet()
+        return transactions
+            .filter { it.habitId == habitId && rewardCycleOf(it.referenceKey, baseRef) != null }
+            .sortedBy { rewardCycleOf(it.referenceKey, baseRef) ?: -1 }
+            .lastOrNull { (rewardCycleOf(it.referenceKey, baseRef) ?: -1) !in reversedCycles }
+    }
+
+    /** Reference for the next reward cycle: advances past every reversal already recorded. */
+    fun nextRewardReference(
+        transactions: List<com.system.habits.data.BalanceTransactionEntity>,
+        habitId: Long,
+        baseRef: String,
+        reversalBaseRef: String
+    ): String {
+        val reversedCount = transactions.count {
+            it.habitId == habitId && rewardCycleOf(it.referenceKey, reversalBaseRef) != null
+        }
+        return rewardRefForCycle(baseRef, reversedCount)
+    }
+
+    /** Reversal reference that mirrors the cycle of the reward it reverses. */
+    fun reversalReferenceFor(rewardReferenceKey: String, baseRef: String, reversalBaseRef: String): String {
+        val cycle = rewardCycleOf(rewardReferenceKey, baseRef) ?: 0
+        return rewardRefForCycle(reversalBaseRef, cycle)
+    }
+
+    /**
+     * Unique generation-suffixed reference for the next Count/Measure value
+     * delta on a habit/day. The generation counts every delta already saved
+     * for that day (including the legacy plain count-target key), so upward
+     * and downward corrections each apply exactly once and never collide.
+     */
+    fun valueDeltaReference(
+        transactions: List<com.system.habits.data.BalanceTransactionEntity>,
+        habitId: Long,
+        epochDay: Long,
+        proportional: Boolean
+    ): String {
+        if (proportional) {
+            val prefix = "proportional:$habitId:$epochDay:"
+            val generation = transactions.count { it.habitId == habitId && it.referenceKey.startsWith(prefix) }
+            return "$prefix:g$generation"
+        }
+        val base = countTargetRef(habitId, epochDay)
+        val generation = transactions.count {
+            it.habitId == habitId && (it.referenceKey == base || it.referenceKey.startsWith("$base:"))
+        }
+        return "$base:g$generation"
+    }
+
+    /**
+     * True when a late-completion reversal for this missed penalty already
+     * exists, under the new missed-keyed reference or any legacy per-date
+     * reversal from an older version. Weekly misses accept a legacy reversal
+     * anywhere in the missed week; daily misses only on the missed date.
+     */
+    fun lateReversalAlreadyApplied(
+        transactions: List<com.system.habits.data.BalanceTransactionEntity>,
+        habitId: Long,
+        missedRef: String,
+        missedEpochDay: Long,
+        weeklyMissed: Boolean
+    ): Boolean {
+        if (transactions.any { it.habitId == habitId && it.referenceKey == lateReversalRefForMissed(missedRef) }) {
+            return true
+        }
+        if (!weeklyMissed) {
+            val legacy = "good-missed-reversal:$habitId:$missedEpochDay"
+            return transactions.any { it.habitId == habitId && it.referenceKey == legacy }
+        }
+        val (weekStart, weekEnd) = weekRange(LocalDate.ofEpochDay(missedEpochDay))
+        val prefix = "good-missed-reversal:$habitId:"
+        return transactions.any {
+            it.habitId == habitId && it.referenceKey.startsWith(prefix) &&
+                it.epochDay in weekStart.toEpochDay()..weekEnd.toEpochDay()
+        }
+    }
+
     fun scoringSummary(habit: HabitEntity): String = if (habit.isGood()) {
         "+${formatPoints(habit.rewardPoints.coerceAtLeast(0))} on completion · −${formatPoints(habit.missedPenalty.coerceAtLeast(0))} when missed"
     } else {

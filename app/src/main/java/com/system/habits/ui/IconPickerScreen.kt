@@ -50,7 +50,7 @@ fun IconPickerScreen(
     val q = query.trim().lowercase()
 
     Column(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        modifier = modifier.fillMaxSize()
     ) {
         Box(modifier = Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
             Box(

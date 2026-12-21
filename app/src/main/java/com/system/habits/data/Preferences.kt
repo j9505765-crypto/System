@@ -36,8 +36,8 @@ data class AppPrefs(
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "system_prefs")
 
-class PrefsRepository(context: Context) {
-    private val store = context.applicationContext.dataStore
+class PrefsRepository(private val store: DataStore<Preferences>) {
+    constructor(context: Context) : this(context.applicationContext.dataStore)
 
     val prefs: Flow<AppPrefs> = store.data.map { p ->
         AppPrefs(

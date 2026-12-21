@@ -15,6 +15,9 @@ interface HabitDao {
     @Query("SELECT * FROM habits WHERE id = :id")
     suspend fun byId(id: Long): HabitEntity?
 
+    @Query("SELECT * FROM habits ORDER BY sortOrder ASC, createdAt ASC")
+    suspend fun listAll(): List<HabitEntity>
+
     @Query("SELECT COUNT(*) FROM habits")
     suspend fun count(): Int
 
@@ -23,6 +26,12 @@ interface HabitDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(habit: HabitEntity): Long
+
+    // Updates must go through @Update, never REPLACE: SQLite REPLACE deletes
+    // the conflicting row first, which would cascade-delete the habit's
+    // completions and events on every edit or reorder.
+    @Update
+    suspend fun update(habit: HabitEntity)
 
     @Query("DELETE FROM habits WHERE id = :id")
     suspend fun deleteById(id: Long)
@@ -119,6 +128,12 @@ interface BalanceDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTransaction(tx: BalanceTransactionEntity): Long
+
+    @Query("SELECT * FROM balance_transactions WHERE habitId = :habitId ORDER BY occurredAt ASC, id ASC")
+    suspend fun listForHabit(habitId: Long): List<BalanceTransactionEntity>
+
+    @Query("SELECT points FROM balance_transactions")
+    suspend fun allPoints(): List<Long>
 
     @Query("SELECT COUNT(*) FROM balance_transactions")
     suspend fun transactionCount(): Int

@@ -26,7 +26,8 @@ object WidgetUpdater {
             repo.ensureInitialized()
             val habits = repo.habitsFlow.first().filter { !it.archived && !it.paused }
             val completions = repo.completionsFlow.first()
-            val settings = repo.balanceSettingsFlow.first()
+            val transactions = repo.transactionsFlow.first()
+            val authoritativeBalance = BalanceLogic.balanceFromTransactions(transactions)
             val today = LocalDate.now()
             val doneDays = completions.filter { !it.isSkipped() }.groupBy({ it.habitId }, { LocalDate.ofEpochDay(it.epochDay) }).mapValues { it.value.toSet() }
             val due = habits.filter { isScheduledOn(it, today) }
@@ -41,7 +42,7 @@ object WidgetUpdater {
                 .putInt("pct", pct)
                 .putInt("due", due.size)
                 .putInt("done", done)
-                .putLong("balance", settings?.balance ?: 0L)
+                .putLong("balance", authoritativeBalance)
                 .putString("list", lines)
                 .apply()
             val manager = AppWidgetManager.getInstance(context)
