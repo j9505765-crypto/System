@@ -102,7 +102,10 @@ fun ProgressGraphScreen(
     onOpenHabit: (Long) -> Unit,
     balance: Long = 0L,
     onBalanceClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    events: List<com.system.habits.data.HabitEventEntity> = emptyList(),
+    transactions: List<com.system.habits.data.BalanceTransactionEntity> = emptyList(),
+    categories: List<com.system.habits.data.CategoryEntity> = emptyList()
 ) {
     val today = remember { LocalDate.now() }
     var range by remember { mutableStateOf(GraphRange.D30) }
@@ -310,6 +313,102 @@ fun ProgressGraphScreen(
                 }
             }
         }
+            // v3.6.0 intelligence: appended Insights card in the established
+            // legend-card style, below all pre-existing content (UI freeze).
+            val report = remember(habits, completionsByHabit, skippedByHabit, events, transactions, categories, today) {
+                val occ = events.groupBy { it.habitId }.mapValues { (_, evs) ->
+                    evs.groupBy { LocalDate.ofEpochDay(it.epochDay) }.mapValues { (_, dayEvs) -> dayEvs.sumOf { it.occurrenceCount } }
+                }
+                IntelligenceEngine.compute(habits, completionsByHabit, skippedByHabit, occ, transactions, categories, today)
+            }
+            if (report.hasAny()) {
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), contentColor = MaterialTheme.colorScheme.onSurface),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Insights", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                        val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                        fun pp(cur: IntelligenceEngine.RateWindow, prev: IntelligenceEngine.RateWindow, priorLabel: String): String {
+                            val c = cur.exact ?: return ""
+                            val pv = prev.exact ?: return ""
+                            val d = kotlin.math.round(c - pv).toInt()
+                            val signed = if (d > 0) "+$d" else d.toString()
+                            return " ($signed percentage points vs prior $priorLabel)"
+                        }
+                        if (report.last7.percent != null) {
+                            Text("Last 7 days \u00b7 ${report.last7.percent}%${pp(report.last7, report.prev7, "7 days")}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                            val weekHabits = report.habits.filter { it.window7.denom >= 3 && it.window7.percent != null }
+                            val bestWeek = weekHabits.maxByOrNull { it.window7.percent ?: -1 }
+                            val weakWeek = weekHabits.minByOrNull { it.window7.percent ?: 101 }
+                            if (bestWeek != null) Text("Best this week: ${bestWeek.name} ${bestWeek.window7.percent}%", style = MaterialTheme.typography.bodySmall, color = muted)
+                            if (weakWeek != null && weekHabits.size > 1 && weakWeek.habitId != bestWeek?.habitId) Text("Weakest this week: ${weakWeek.name} ${weakWeek.window7.percent}%", style = MaterialTheme.typography.bodySmall, color = muted)
+                            if (report.bestDay7 != null && report.weakestDay7 != null && report.bestDay7.first != report.weakestDay7.first) {
+                                Text("Best day: ${report.bestDay7.first.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }} ${report.bestDay7.first.dayOfMonth} \u00b7 ${report.bestDay7.second}% \u00b7 Weakest day: ${report.weakestDay7.first.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }} ${report.weakestDay7.first.dayOfMonth} \u00b7 ${report.weakestDay7.second}%", style = MaterialTheme.typography.bodySmall, color = muted)
+                            }
+                            val badWeek = report.badHabits.maxByOrNull { it.occCount7 }
+                            if (badWeek != null && badWeek.occCount7 > 0) Text("Most occurrences this week: ${badWeek.name} (${badWeek.occCount7})", style = MaterialTheme.typography.bodySmall, color = muted)
+                            if (report.balanceIntel.net7 != 0L || report.balanceIntel.netPrev7 != 0L) {
+                                Text("Points this week: ${BalanceLogic.formatSigned(report.balanceIntel.net7)} (prior week ${BalanceLogic.formatSigned(report.balanceIntel.netPrev7)})", style = MaterialTheme.typography.bodySmall, color = muted)
+                            }
+                        }
+                        if (report.last30.percent != null) {
+                            Text("Last 30 days \u00b7 ${report.last30.percent}%${pp(report.last30, report.prev30, "30 days")}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                            report.habits.filter { it.window30.denom > 0 && it.window30.percent != null }
+                                .sortedByDescending { it.window30.percent ?: -1 }
+                                .forEach { hp ->
+                                    val d = hp.deltaPp30
+                                    val dText = if (d == null) "" else " \u00b7 " + (if (d > 0) "+$d" else d.toString()) + " pp"
+                                    val label = if (hp.isBad) "${hp.name} \u00b7 ${hp.window30.percent}% avoidance$dText" else "${hp.name} \u00b7 ${hp.window30.percent}%$dText \u00b7 streak ${hp.streakCurrent}"
+                                    Text(label, style = MaterialTheme.typography.bodySmall, color = muted)
+                                }
+                            val cats = report.categories.filter { it.window30.denom > 0 && it.window30.percent != null }
+                            if (cats.size >= 2) {
+                                Text("Categories", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                                cats.forEach { c ->
+                                    val cCur = c.window30.exact; val cPrev = c.windowPrev30.exact
+                                    val dText = if (cCur != null && cPrev != null) {
+                                        val d = kotlin.math.round(cCur - cPrev).toInt()
+                                        " \u00b7 " + (if (d > 0) "+$d" else d.toString()) + " pp"
+                                    } else ""
+                                    Text("${c.name} \u00b7 ${c.window30.percent}%$dText", style = MaterialTheme.typography.bodySmall, color = muted)
+                                }
+                            }
+                        }
+                        if (report.badHabits.isNotEmpty()) {
+                            Text("Problem habits", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                            report.badHabits.take(3).forEach { b ->
+                                Text("${b.name} \u00b7 ${b.occDays30} occurrence days (30d) \u00b7 ${b.impact30} pts lost \u00b7 ${b.trend}", style = MaterialTheme.typography.bodySmall, color = muted)
+                            }
+                        }
+                        if (report.weekdayStrongest != null && report.weekdayWeakest != null) {
+                            Text("Strongest day: ${report.weekdayStrongest.first} ${report.weekdayStrongest.second}% \u00b7 Weakest: ${report.weekdayWeakest.first} ${report.weekdayWeakest.second}%", style = MaterialTheme.typography.bodySmall, color = muted)
+                        }
+                        if (report.balanceIntel.net30 != 0L || report.balanceIntel.netPrev30 != 0L || report.balanceIntel.txCount30 > 0) {
+                            Text("Points (30d): ${BalanceLogic.formatSigned(report.balanceIntel.net30)} (prior ${BalanceLogic.formatSigned(report.balanceIntel.netPrev30)}) \u00b7 avg ${BalanceLogic.formatSigned(kotlin.math.round(report.balanceIntel.avgDailyNet30).toLong())}/day", style = MaterialTheme.typography.bodySmall, color = muted)
+                            val lp = report.balanceIntel.largestPositiveName
+                            if (lp != null) Text("Top earner: $lp ${BalanceLogic.formatSigned(report.balanceIntel.largestPositiveNet)} pts net", style = MaterialTheme.typography.bodySmall, color = muted)
+                            val ln = report.balanceIntel.largestNegativeName
+                            if (ln != null) Text("Biggest drain: $ln ${BalanceLogic.formatSigned(report.balanceIntel.largestNegativeNet)} pts net", style = MaterialTheme.typography.bodySmall, color = muted)
+                        }
+                        report.streakAtRiskName?.let { risk ->
+                            Text("Streak at risk today: $risk", style = MaterialTheme.typography.bodySmall, color = muted)
+                        }
+                        report.forecasts.forEach { f ->
+                            Text(f, style = MaterialTheme.typography.bodySmall, color = muted)
+                        }
+                        if (report.recommendations.isNotEmpty()) {
+                            Text("Recommendations", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                            report.recommendations.forEach { r ->
+                                Text("${r.title} [${r.tag.lowercase()}]", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("${r.detail}. ${r.action}", style = MaterialTheme.typography.bodySmall, color = muted)
+                            }
+                        }
+                    }
+                }
+            }
         Spacer(modifier = Modifier.height(24.dp))
     }
 }

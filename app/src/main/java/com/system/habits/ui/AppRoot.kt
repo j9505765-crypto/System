@@ -885,7 +885,10 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                 onBack = { tab = MainTab.DASHBOARD },
                                 onOpenHabit = { detailId = it },
                                 balance = balance,
-                                onBalanceClick = { settingsStartTab = SettingsTab.BALANCE; tab = MainTab.SETTINGS }
+                                onBalanceClick = { settingsStartTab = SettingsTab.BALANCE; tab = MainTab.SETTINGS },
+                                events = events,
+                                transactions = transactions,
+                                categories = categories
                             )
                             MainTab.SETTINGS -> SettingsScreen(
                                 prefs = prefs,

@@ -163,7 +163,7 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
 <noscript><p style="padding:20px;text-align:center">LevelUp Web needs JavaScript enabled. Your data stays in this browser.</p></noscript>
 <script>
 "use strict";
-/* ============ LevelUp Web — same points rules as Android v3.5.0 ============ */
+/* ============ LevelUp Web — same points rules as Android (v3.6.0 intelligence) ============ */
 const LS_KEY="levelup-web-v1";
 const COLORS=[
  {name:"Pink",hex:"#E91E63"},{name:"Blue",hex:"#2196F3"},{name:"Orange",hex:"#FF9800"},
@@ -531,6 +531,442 @@ function seriesFor(h,endEd,days){
   out.push(denom===0?null:Math.round(1000*numer/denom)/10);
  }
  return out;
+}
+
+/* ---- INTEL: deterministic intelligence engine (v3.6.0) ----
+   Mirrors Android IntelligenceEngine exactly: eligible scheduled slots are
+   the denominator, today counts when scheduled, empty denominators are
+   null (never 0%), deltas are percentage points from exact rates, bad
+   success = eligible day with NO occurrence event (web events are one
+   record per occurrence). No AI, no network: pure functions of state. */
+function intelRate(denom,success){return {denom:denom,success:success,percent:denom>0?Math.round(success*100/denom):null,exact:denom>0?(success*100/denom):null};}
+function intelSumWindow(list){let d=0,s=0;list.forEach(function(w){d+=w.denom;s+=w.success;});return intelRate(d,s);}
+function intelPpDelta(cur,prev){if(cur.exact===null||prev.exact===null)return null;return Math.round(cur.exact-prev.exact);}
+function intelOccByDay(hid){const m={};(state.events||[]).forEach(function(e){if(e.habitId===hid)m[e.epochDay]=(m[e.epochDay]||0)+1;});return m;}
+function intelWindowFor(h,from,to,today,done,skipSet,occ){
+ if(h.paused||h.archived)return intelRate(0,0);
+ const end=Math.min(to,today);const startEff=Math.max(from,effectiveStartEd(h));
+ if(end<startEff)return intelRate(0,0);
+ if(h.scheduleType==="WEEKLY"){
+  const target=clamp(h.weeklyTarget||1,1,7);let denom=0,success=0;
+  let ws=weekStartEd(startEff);const lastWs=weekStartEd(end);
+  while(ws<=lastWs){
+   denom+=target;
+   const lo=Math.max(ws,startEff),hi=Math.min(ws+6,end);
+   let cnt=0,occurred=false;
+   for(let d=lo;d<=hi;d++){if(done.has(d))cnt++;if((occ[d]||0)>0)occurred=true;}
+   if(isGood(h))success+=Math.min(cnt,target);else if(!occurred)success+=target;
+   ws+=7;
+  }
+  return intelRate(denom,success);
+ }
+ const days=scheduledDays(h,startEff,end,skipSet);
+ let success=0;
+ days.forEach(function(ed){const ok=isGood(h)?done.has(ed):((occ[ed]||0)===0);if(ok)success++;});
+ return intelRate(days.length,success);
+}
+function intelBadStreaks(h,occ,today,skipSet){
+ if(h.scheduleType==="WEEKLY"){
+  let ws=weekStartEd(effectiveStartEd(h));const curWs=weekStartEd(today);
+  let best=0,run=0,runBeforeCur=0;
+  while(ws<=curWs){
+   let occurred=false;for(let d=ws;d<=ws+6;d++)if((occ[d]||0)>0)occurred=true;
+   if(ws===curWs)runBeforeCur=run;
+   if(!occurred){run++;if(run>best)best=run;}else run=0;
+   ws+=7;
+  }
+  let occurredCur=false;const hi=Math.min(curWs+6,today);
+  for(let d=curWs;d<=hi;d++)if((occ[d]||0)>0)occurredCur=true;
+  return {current:occurredCur?runBeforeCur:Math.max(run,runBeforeCur),best:best};
+ }
+ const days=scheduledDays(h,effectiveStartEd(h),today,skipSet);
+ if(!days.length)return {current:0,best:0};
+ let best=0,run=0,current=0;
+ days.forEach(function(day,idx){
+  const clean=(occ[day]||0)===0;
+  if(clean){run++;if(run>best)best=run;}else run=0;
+  if(idx===days.length-1){
+   if(day===today&&clean){let r=0;for(let i=idx-1;i>=0;i--){if((occ[days[i]]||0)===0)r++;else break;}current=r;}
+   else current=run;
+  }
+ });
+ return {current:current,best:best};
+}
+function intelMissRun(h,done,today,skipSet){
+ if(h.scheduleType==="WEEKLY"){
+  const target=clamp(h.weeklyTarget||1,1,7);
+  let ws=weekStartEd(today)-7,run=0;
+  while(ws>=weekStartEd(effectiveStartEd(h))){
+   let cnt=0;for(let d=ws;d<=ws+6;d++)if(done.has(d))cnt++;
+   if(cnt<target)run++;else break;
+   ws-=7;
+  }
+  return run;
+ }
+ const days=scheduledDays(h,effectiveStartEd(h),today-1,skipSet);
+ let run=0;
+ for(let i=days.length-1;i>=0;i--){if(!done.has(days[i]))run++;else break;}
+ return run;
+}
+function computeInsights(){
+ const today=todayEpoch();
+ const included=state.habits.filter(function(h){return !h.paused&&!h.archived;});
+ const doneMap={},skipMap={},occMap={};
+ included.forEach(function(h){doneMap[h.id]=doneEpochs(h,true);skipMap[h.id]=skippedSet(h.id);occMap[h.id]=intelOccByDay(h.id);});
+ function win(h,from,to){return intelWindowFor(h,from,to,today,doneMap[h.id],skipMap[h.id],occMap[h.id]);}
+ const last7From=today-6,prev7From=today-13,prev7To=today-7;
+ const last30From=today-29,prev30From=today-59,prev30To=today-30;
+ const yearFrom=epochOf(todayInfo().y,1,1);
+ function overall(from,to){return intelSumWindow(included.map(function(h){return win(h,from,to);}));}
+ const perHabit=included.map(function(h){
+  const w7=win(h,last7From,today),wp7=win(h,prev7From,prev7To);
+  const w30=win(h,last30From,today),wp30=win(h,prev30From,prev30To);
+  const all=win(h,effectiveStartEd(h),today);
+  const streaks=isGood(h)?computeStreaks(h):intelBadStreaks(h,occMap[h.id],today,skipMap[h.id]);
+  return {habitId:h.id,name:h.name,isBad:!isGood(h),window7:w7,windowPrev7:wp7,window30:w30,windowPrev30:wp30,allTime:all,
+   streakCurrent:streaks.current,streakBest:streaks.best,missRunCurrent:isGood(h)?intelMissRun(h,doneMap[h.id],today,skipMap[h.id]):0,
+   deltaPp30:intelPpDelta(w30,wp30)};
+ });
+ /* Balance intelligence: balances reconcile to persisted transactions. */
+ function netBetween(from,to){let s=0;state.transactions.forEach(function(t){if(t.epochDay>=from&&t.epochDay<=to)s+=t.points;});return s;}
+ let earnedAll=0,lostAll=0;
+ state.transactions.forEach(function(t){if(t.points>0)earnedAll+=t.points;else lostAll+=-t.points;});
+ const net30=netBetween(last30From,today),netPrev30=netBetween(prev30From,prev30To);
+ const net7=netBetween(last7From,today),netPrev7=netBetween(prev7From,prev7To);
+ let txCount30=0;state.transactions.forEach(function(t){if(t.epochDay>=last30From&&t.epochDay<=today)txCount30++;});
+ const perHabitNet={},perHabitName={};
+ state.transactions.forEach(function(t){
+  if(t.habitId===null||t.habitId===undefined)return;
+  perHabitNet[t.habitId]=(perHabitNet[t.habitId]||0)+t.points;
+  if(t.habitName)perHabitName[t.habitId]=t.habitName;
+ });
+ const habitNames={};
+ included.forEach(function(h){habitNames[h.id]=h.name;});
+ state.habits.forEach(function(h){habitNames[h.id]=h.name;});
+ function nameFor(hid){return perHabitName[hid]||habitNames[hid]||("Habit "+hid);}
+ function nameCmp(a,b){const x=nameFor(a),y=nameFor(b);return x<y?-1:(x>y?1:0);}
+ const posEntries=Object.keys(perHabitNet).map(function(k){return {id:+k,val:perHabitNet[k]};}).filter(function(e){return e.val>0;})
+  .sort(function(a,b){return (b.val-a.val)||nameCmp(a.id,b.id);});
+ const negEntries=Object.keys(perHabitNet).map(function(k){return {id:+k,val:perHabitNet[k]};}).filter(function(e){return e.val<0;})
+  .sort(function(a,b){return (a.val-b.val)||nameCmp(a.id,b.id);});
+ const balanceIntel={earnedAll:earnedAll,lostAll:lostAll,netAll:balance(),net7:net7,netPrev7:netPrev7,net30:net30,netPrev30:netPrev30,
+  avgDailyNet30:net30/30,txCount30:txCount30,
+  largestPositiveName:posEntries.length?nameFor(posEntries[0].id):null,largestPositiveNet:posEntries.length?posEntries[0].val:0,
+  largestNegativeName:negEntries.length?nameFor(negEntries[0].id):null,largestNegativeNet:negEntries.length?negEntries[0].val:0};
+ /* Bad-habit analysis. Score = round(50A + 30B + 20C), see Android engine. */
+ function occDaysIn(h,from,to){
+  const occ=occMap[h.id],end=Math.min(to,today);
+  if(h.scheduleType==="WEEKLY"){
+   let cnt=0,ws=weekStartEd(Math.max(from,effectiveStartEd(h)));const lastWs=weekStartEd(end);
+   while(ws<=lastWs){
+    let c=0;const lo=Math.max(ws,from),hi=Math.min(ws+6,end);
+    for(let d=lo;d<=hi;d++)c+=(occ[d]||0);
+    if(c>0)cnt++;
+    ws+=7;
+   }
+   return cnt;
+  }
+  const set=new Set(scheduledDays(h,Math.max(from,effectiveStartEd(h)),end,skipMap[h.id]));
+  let cnt=0;Object.keys(occ).forEach(function(k){if(occ[k]>0&&set.has(+k))cnt++;});
+  return cnt;
+ }
+ function occCountIn(h,from,to){
+  const occ=occMap[h.id],f=Math.max(from,effectiveStartEd(h)),t2=Math.min(to,today);
+  let s=0;Object.keys(occ).forEach(function(k){const ed=+k;if(ed>=f&&ed<=t2)s+=occ[k];});return s;
+ }
+ function impactIn(h,from,to){
+  let s=0;state.transactions.forEach(function(t){
+   if(t.habitId===h.id&&t.epochDay>=from&&t.epochDay<=to&&(t.type==="BAD_OCCURRENCE_PENALTY"||t.type==="MANUAL_CORRECTION"))s+=t.points;});
+  return Math.max(0,-s);
+ }
+ const DOW_NAMES=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+ function dowValue(dow){return dow===0?7:dow;}
+ const badRaw=included.filter(function(h){return !isGood(h);}).map(function(h){
+  const e30=win(h,last30From,today),ep30=win(h,prev30From,prev30To);
+  const od30=occDaysIn(h,last30From,today),odp30=occDaysIn(h,prev30From,prev30To);
+  const oc30=occCountIn(h,last30From,today),oc7=occCountIn(h,last7From,today);
+  const e7=win(h,last7From,today);const impact=impactIn(h,last30From,today);
+  const occByWeekday={};
+  Object.keys(occMap[h.id]).forEach(function(k){
+   const day=+k;if(occMap[h.id][k]>0&&day<=today&&day>=effectiveStartEd(h)){
+    const dow=fromEpoch(day).dow;occByWeekday[dow]=(occByWeekday[dow]||0)+1;}});
+  let worstWeekday=null,worstCount=-1,worstVal=99;
+  Object.keys(occByWeekday).forEach(function(k){
+   const dow=+k,c=occByWeekday[k];
+   if(c>=3&&(c>worstCount||(c===worstCount&&dowValue(dow)<worstVal))){worstWeekday=DOW_NAMES[dow];worstCount=c;worstVal=dowValue(dow);}});
+  const rateCur=e30.exact===null?null:100-e30.exact;
+  const ratePrev=ep30.exact===null?null:100-ep30.exact;
+  let trend;
+  if(rateCur===null)trend="not enough data";
+  else if(ratePrev===null)trend=od30>0?"occurrences recorded":"no occurrences";
+  else if(rateCur>ratePrev)trend="worsening";
+  else if(rateCur<ratePrev)trend="improving";
+  else trend="steady";
+  const repeated=od30>=3&&(ratePrev===null||rateCur===null||rateCur>=ratePrev);
+  return {h:h,impact:impact,p:{habitId:h.id,name:h.name,eligible30:e30.denom,occDays30:od30,eligiblePrev30:ep30.denom,occDaysPrev30:odp30,
+   occCount30:oc30,avoidancePercent30:e30.percent,impact30:impact,worstWeekday:worstWeekday,trend:trend,score:0,
+   repeatedStruggle:repeated,eligible7:e7.denom,occCount7:oc7}};
+ });
+ let totalImpact=0;badRaw.forEach(function(x){totalImpact+=x.impact;});
+ const badPerf=badRaw.map(function(x){
+  const p=x.p;
+  if(p.eligible30>=7&&p.occDays30>0){
+   const a=p.occDays30/p.eligible30;const d=p.occDays30-p.occDaysPrev30;let b;
+   if(p.occDaysPrev30===0&&p.occDays30>0)b=1;
+   else if(p.occDays30===0&&p.occDaysPrev30===0)b=0;
+   else b=clamp(0.5+d/(2*Math.max(p.occDaysPrev30,1)),0,1);
+   const c=totalImpact>0?x.impact/totalImpact:0;
+   p.score=clamp(Math.round(50*a+30*b+20*c),0,100);
+  }
+  return p;
+ }).filter(function(p){return p.eligible30>=7&&p.occDays30>0;})
+  .sort(function(x,y){
+   if(y.score!==x.score)return y.score-x.score;
+   if(y.occDays30!==x.occDays30)return y.occDays30-x.occDays30;
+   if(y.impact30!==x.impact30)return y.impact30-x.impact30;
+   const xn=x.name.toLowerCase(),yn=y.name.toLowerCase();return xn<yn?-1:(xn>yn?1:0);});
+ /* Categories. */
+ const catNames={};state.categories.forEach(function(c){catNames[c.id]=c.name;});
+ const groups={};
+ included.forEach(function(h){const cid=h.categoryId||0;if(!groups[cid])groups[cid]=[];groups[cid].push(h);});
+ const catPerf=Object.keys(groups).map(function(cidKey){
+  const cid=+cidKey,hs=groups[cidKey];
+  return {name:(cid===0||!catNames[cid])?"Uncategorised":catNames[cid],
+   window30:intelSumWindow(hs.map(function(h){return win(h,last30From,today);})),
+   windowPrev30:intelSumWindow(hs.map(function(h){return win(h,prev30From,prev30To);})),
+   categoryId:cid};
+ }).filter(function(c){return c.window30.denom>0||c.windowPrev30.denom>0;})
+  .sort(function(a,b){const x=a.name.toLowerCase(),y=b.name.toLowerCase();return x<y?-1:(x>y?1:0);});
+ /* Weekday pattern (good, day-scheduled, all-time; >=5 slots per weekday). */
+ const dayGood=included.filter(function(h){return isGood(h)&&h.scheduleType!=="WEEKLY";});
+ const weekdayEntries=[1,2,3,4,5,6,0].map(function(dow){
+  let denom=0,success=0;
+  dayGood.forEach(function(h){
+   const days=scheduledDays(h,effectiveStartEd(h),today,skipMap[h.id]).filter(function(ed){return fromEpoch(ed).dow===dow;});
+   denom+=days.length;days.forEach(function(ed){if(doneMap[h.id].has(ed))success++;});
+  });
+  const rate=intelRate(denom,success);
+  return {dow:dow,name:DOW_NAMES[dow],val:dowValue(dow),rate:rate};
+ });
+ const qualifyingWeekdays=weekdayEntries.filter(function(e){return e.rate.denom>=5&&e.rate.percent!==null;});
+ let weekdayStrongest=null,weekdayWeakest=null;
+ if(qualifyingWeekdays.length>=2){
+  let s=qualifyingWeekdays[0],w=qualifyingWeekdays[0];
+  qualifyingWeekdays.forEach(function(e){
+   if(e.rate.percent>s.rate.percent||(e.rate.percent===s.rate.percent&&e.val>s.val))s=e;
+   if(e.rate.percent<w.rate.percent||(e.rate.percent===w.rate.percent&&e.val<w.val))w=e;
+  });
+  weekdayStrongest=[s.name,s.rate.percent];weekdayWeakest=[w.name,w.rate.percent];
+ }
+ /* Time-of-day bands from reminder times (mirror Android thresholds). */
+ function bandOf(h){const m=h.reminderMinutes!=null?h.reminderMinutes:450;return m<720?"mornings":(m<1020?"afternoons":"evenings");}
+ const bandGroups={},bandOrder=[];
+ dayGood.filter(function(h){return h.reminderEnabled;}).forEach(function(h){
+  const b=bandOf(h);if(!bandGroups[b]){bandGroups[b]=[];bandOrder.push(b);}bandGroups[b].push(h);});
+ const bandEntries=bandOrder.map(function(b){return {name:b,rate:intelSumWindow(bandGroups[b].map(function(h){return win(h,last30From,today);}))};});
+ const qualifyingBands=bandEntries.filter(function(e){return e.rate.denom>=5&&e.rate.percent!==null;});
+ let bandStrongest=null,bandWeakest=null;
+ if(qualifyingBands.length>=2){
+  let s=qualifyingBands[0],w=qualifyingBands[0];
+  qualifyingBands.forEach(function(e){if(e.rate.percent>s.rate.percent)s=e;if(e.rate.percent<w.rate.percent)w=e;});
+  bandStrongest=[s.name,s.rate.percent];bandWeakest=[w.name,w.rate.percent];
+ }
+ /* Best / weakest day in the last 7 days. */
+ const dayPercents=[];
+ for(let i=6;i>=0;i--){const day=today-i;const w=overall(day,day);if(w.denom>0&&w.percent!==null)dayPercents.push({day:day,rate:w});}
+ let bestDay7=null,weakestDay7=null;
+ dayPercents.forEach(function(x){
+  if(!bestDay7||x.rate.percent>bestDay7[1])bestDay7=[x.day,x.rate.percent];
+  if(!weakestDay7||x.rate.percent<weakestDay7[1])weakestDay7=[x.day,x.rate.percent];
+ });
+ /* Forecasts: labelled estimates, suppressed on thin data. */
+ const forecasts=[];
+ const overall30=overall(last30From,today),overallPrev30=overall(prev30From,prev30To);
+ if(balanceIntel.txCount30>=5){
+  const pace=balanceIntel.avgDailyNet30;
+  const projected=Math.round(balanceIntel.netAll+pace*30);
+  forecasts.push("Balance in 30 days ≈ "+projected+" pts at the last-30-days pace (estimate)");
+  if(pace>0){
+   const milestone=balanceIntel.netAll<0?0:(Math.floor(balanceIntel.netAll/1000)+1)*1000;
+   const daysNeeded=Math.ceil((milestone-balanceIntel.netAll)/pace);
+   if(daysNeeded>0)forecasts.push("≈ "+daysNeeded+" days to "+milestone+" pts at the last-30-days pace (estimate)");
+  }
+ }
+ if(overall30.denom>=14&&overallPrev30.denom>=14&&overall30.exact!==null&&overallPrev30.exact!==null){
+  const proj=clamp(Math.round(overall30.exact+(overall30.exact-overallPrev30.exact)),0,100);
+  forecasts.push("Next 30 days ≈ "+proj+"% completion if the current trend continues (estimate)");
+ }
+ /* Streak at risk: scheduled today, not done, streak >= 3. */
+ let streakAtRiskName=null,bestRisk=-1;
+ included.filter(function(h){return isGood(h);}).forEach(function(h){
+  const cur=computeStreaks(h).current;
+  if(cur>=3&&isScheduledOn(h,today,skipMap[h.id])&&!doneMap[h.id].has(today)&&cur>bestRisk){bestRisk=cur;streakAtRiskName=h.name;}
+ });
+ /* Recommendations: same priority order and thresholds as Android. */
+ const recs=[],usedHabits={};
+ const goodPerf=perHabit.filter(function(p){return !p.isBad;});
+ function firstMin(list,key){let best=null;list.forEach(function(x){if(!best||key(x)<key(best))best=x;});return best;}
+ function firstMax(list,key){let best=null;list.forEach(function(x){if(!best||key(x)>key(best))best=x;});return best;}
+ const declining=firstMin(goodPerf.filter(function(p){return (p.deltaPp30||0)<=-15&&p.window30.denom>=5&&p.windowPrev30.denom>=5;}),function(p){return p.deltaPp30||0;});
+ if(declining){
+  recs.push({tag:"PROBLEM",title:declining.name+" is slipping",
+   detail:declining.window30.percent+"% in the last 30 days vs "+declining.windowPrev30.percent+"% before ("+declining.deltaPp30+" percentage points, "+declining.window30.denom+" scheduled days)",
+   action:"Action: try a smaller step or an easier schedule for "+declining.name+"."});
+  usedHabits[declining.habitId]=1;
+ }
+ const biggestBad=badPerf.find(function(b){return b.occDays30>=3;})||null;
+ if(biggestBad){
+  recs.push({tag:"PROBLEM",title:biggestBad.name+" is your biggest bad-habit challenge",
+   detail:biggestBad.occDays30+" occurrence days in the last 30 days · avoidance "+biggestBad.avoidancePercent30+"% · "+biggestBad.impact30+" pts lost"+(biggestBad.worstWeekday?(" · most often on "+biggestBad.worstWeekday+"s"):""),
+   action:"Action: plan what you will do instead on those days."});
+ }
+ const adjust=goodPerf.find(function(p){return !usedHabits[p.habitId]&&p.window30.denom>=14&&(p.window30.percent===null?101:p.window30.percent)<50&&(p.windowPrev30.percent===null?0:p.windowPrev30.percent)<60&&p.windowPrev30.denom>0;})||null;
+ if(adjust){
+  recs.push({tag:"PROBLEM",title:adjust.name+" keeps missing its target",
+   detail:adjust.window30.percent+"% over the last 30 days (prior "+adjust.windowPrev30.percent+"%) across "+adjust.window30.denom+" scheduled days",
+   action:"Action: consider an easier target or schedule — only if you choose."});
+  usedHabits[adjust.habitId]=1;
+ }
+ if(weekdayStrongest&&weekdayWeakest&&weekdayWeakest[1]<=weekdayStrongest[1]-20){
+  recs.push({tag:"PROBLEM",title:weekdayWeakest[0]+" is your weakest day",
+   detail:weekdayWeakest[1]+"% completion vs "+weekdayStrongest[1]+"% on "+weekdayStrongest[0],
+   action:"Action: lighten "+weekdayWeakest[0]+"s or set reminders for that day."});
+ }
+ (function(){
+  let wdD=0,wdS=0,weD=0,weS=0;
+  dayGood.forEach(function(h){
+   scheduledDays(h,Math.max(last30From,effectiveStartEd(h)),today,skipMap[h.id]).forEach(function(d){
+    const done=doneMap[h.id].has(d),dow=fromEpoch(d).dow;
+    if(dow===0||dow===6){weD++;if(done)weS++;}else{wdD++;if(done)wdS++;}
+   });
+  });
+  const wdPct=wdD>0?Math.round(wdS*100/wdD):null,wePct=weD>0?Math.round(weS*100/weD):null;
+  if(wdPct!==null&&wePct!==null&&wdD>=10&&weD>=10&&Math.abs(wdPct-wePct)>=20){
+   if(wePct<wdPct)recs.push({tag:"PROBLEM",title:"Weekends are weaker than weekdays",detail:"Weekend "+wePct+"% vs weekday "+wdPct+"% in the last 30 days",action:"Action: schedule fewer or smaller weekend targets."});
+   else recs.push({tag:"PROBLEM",title:"Weekdays are weaker than weekends",detail:"Weekday "+wdPct+"% vs weekend "+wePct+"% in the last 30 days",action:"Action: schedule fewer or smaller weekday targets."});
+  }
+ })();
+ (function(){
+  const qs=catPerf.filter(function(c){return c.window30.denom>=10&&c.window30.percent!==null;});
+  if(qs.length>=2){
+   const strong=firstMax(qs,function(c){return c.window30.percent||0;});
+   const weak=firstMin(qs,function(c){return c.window30.percent===null?101:c.window30.percent;});
+   if(strong&&weak&&(weak.window30.percent||0)<=60&&(weak.window30.percent||0)<=(strong.window30.percent||0)-10){
+    recs.push({tag:"PROBLEM",title:weak.name+" needs attention",detail:weak.window30.percent+"% this month vs "+strong.window30.percent+"% for "+strong.name,action:"Action: focus effort on "+weak.name+" first."});
+   }
+  }
+ })();
+ if(bandStrongest&&bandWeakest&&bandWeakest[1]<=bandStrongest[1]-20){
+  recs.push({tag:"PROBLEM",title:"Your "+bandWeakest[0]+" habits lag behind",
+   detail:bandWeakest[1]+"% vs "+bandStrongest[1]+"% for "+bandStrongest[0]+" (last 30 days, by reminder time)",
+   action:"Action: move one reminder to your strongest time band."});
+ }
+ const improving=firstMax(goodPerf.filter(function(p){return !usedHabits[p.habitId]&&(p.deltaPp30||0)>=15&&p.window30.denom>=5&&p.windowPrev30.denom>=5;}),function(p){return p.deltaPp30||0;});
+ if(improving){
+  recs.push({tag:"IMPROVE",title:improving.name+" is improving",
+   detail:improving.windowPrev30.percent+"% to "+improving.window30.percent+" (+"+improving.deltaPp30+" percentage points, last 30 days)",
+   action:"Action: keep the current routine."});
+  usedHabits[improving.habitId]=1;
+ }
+ const raise=goodPerf.find(function(p){return !usedHabits[p.habitId]&&(p.window30.percent||0)>=90&&p.window30.denom>=14;})||null;
+ if(raise){
+  recs.push({tag:"IMPROVE",title:raise.name+" may be ready for a harder target",
+   detail:raise.window30.percent+"% over the last 30 days across "+raise.window30.denom+" scheduled days",
+   action:"Action: consider raising the target or adding a day — only if you choose."});
+  usedHabits[raise.habitId]=1;
+ }
+ const strongHabit=goodPerf.find(function(p){return !usedHabits[p.habitId]&&(p.window30.percent||0)>=85&&p.window30.denom>=10;})||null;
+ if(strongHabit){
+  recs.push({tag:"IMPROVE",title:strongHabit.name+" is consistently strong",
+   detail:strongHabit.window30.percent+"% completion over "+strongHabit.window30.denom+" scheduled days in the last 30 days",
+   action:"Action: keep maintaining it."});
+  usedHabits[strongHabit.habitId]=1;
+ }
+ return {daily:overall(today,today),last7:overall(last7From,today),prev7:overall(prev7From,prev7To),
+  last30:overall30,prev30:overallPrev30,yearly:overall(yearFrom,today),habits:perHabit,badHabits:badPerf,
+  categories:catPerf,balanceIntel:balanceIntel,weekdayStrongest:weekdayStrongest,weekdayWeakest:weekdayWeakest,
+  bandStrongest:bandStrongest,bandWeakest:bandWeakest,bestDay7:bestDay7,weakestDay7:weakestDay7,
+  forecasts:forecasts,recommendations:recs.slice(0,3),streakAtRiskName:streakAtRiskName,
+  hasAny:function(){return this.last7.denom>0||this.last30.denom>0||this.badHabits.length>0||this.recommendations.length>0||this.forecasts.length>0;}};
+}
+function intelHTML(){
+ const r=computeInsights();
+ if(!r.hasAny())return "";
+ const DOW_NAMES=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+ function pp(cur,prev,label){
+  if(cur.percent===null||prev.percent===null)return "";
+  const d=Math.round(cur.exact-prev.exact);
+  return " ("+(d>0?"+"+d:d)+" percentage points vs prior "+label+")";
+ }
+ function line(txt){return '<div class="hint">'+esc(txt)+'</div>';}
+ function mainLine(txt){return '<div style="font-size:13px;margin-top:6px">'+esc(txt)+'</div>';}
+ function heading(txt){return '<div style="font-weight:800;font-size:13px;margin-top:8px">'+esc(txt)+'</div>';}
+ let h='<div class="card" style="padding:12px 16px;margin-top:12px">';
+ h+='<div style="font-weight:800;font-size:14px">Insights</div>';
+ if(r.last7.percent!==null){
+  h+=mainLine("Last 7 days · "+r.last7.percent+"%"+pp(r.last7,r.prev7,"7 days"));
+  const weekHabits=r.habits.filter(function(x){return x.window7.denom>=3&&x.window7.percent!==null;});
+  let bestWeek=null,weakWeek=null;
+  weekHabits.forEach(function(x){
+   if(!bestWeek||x.window7.percent>bestWeek.window7.percent)bestWeek=x;
+   if(!weakWeek||x.window7.percent<weakWeek.window7.percent)weakWeek=x;
+  });
+  if(bestWeek)h+=line("Best this week: "+bestWeek.name+" "+bestWeek.window7.percent+"%");
+  if(weakWeek&&weekHabits.length>1&&weakWeek.habitId!==bestWeek.habitId)h+=line("Weakest this week: "+weakWeek.name+" "+weakWeek.window7.percent+"%");
+  if(r.bestDay7&&r.weakestDay7&&r.bestDay7[0]!==r.weakestDay7[0]){
+   h+=line("Best day: "+DOW_NAMES[fromEpoch(r.bestDay7[0]).dow]+" "+fromEpoch(r.bestDay7[0]).d+" · "+r.bestDay7[1]+"% · Weakest day: "+DOW_NAMES[fromEpoch(r.weakestDay7[0]).dow]+" "+fromEpoch(r.weakestDay7[0]).d+" · "+r.weakestDay7[1]+"%");
+  }
+  let badWeek=null;badWeek=r.badHabits.length?r.badHabits[0]:null;
+  r.badHabits.forEach(function(b){if(!badWeek||b.occCount7>badWeek.occCount7)badWeek=b;});
+  if(badWeek&&badWeek.occCount7>0)h+=line("Most occurrences this week: "+badWeek.name+" ("+badWeek.occCount7+")");
+  if(r.balanceIntel.net7!==0||r.balanceIntel.netPrev7!==0){
+   h+=line("Points this week: "+fmtSigned(r.balanceIntel.net7)+" (prior week "+fmtSigned(r.balanceIntel.netPrev7)+")");
+  }
+ }
+ if(r.last30.percent!==null){
+  h+=mainLine("Last 30 days · "+r.last30.percent+"%"+pp(r.last30,r.prev30,"30 days"));
+  r.habits.filter(function(x){return x.window30.denom>0&&x.window30.percent!==null;})
+   .slice().sort(function(a,b){return (b.window30.percent||-1)-(a.window30.percent||-1);})
+   .forEach(function(hp){
+    const d=hp.deltaPp30;
+    const dText=d===null?"":" · "+(d>0?"+"+d:d)+" pp";
+    h+=line(hp.isBad?(hp.name+" · "+hp.window30.percent+"% avoidance"+dText):(hp.name+" · "+hp.window30.percent+"%"+dText+" · streak "+hp.streakCurrent));
+   });
+  const cats=r.categories.filter(function(c){return c.window30.denom>0&&c.window30.percent!==null;});
+  if(cats.length>=2){
+   h+=heading("Categories");
+   cats.forEach(function(c){
+    let dText="";
+    if(c.window30.exact!==null&&c.windowPrev30.exact!==null){const d=Math.round(c.window30.exact-c.windowPrev30.exact);dText=" · "+(d>0?"+"+d:d)+" pp";}
+    h+=line(c.name+" · "+c.window30.percent+"%"+dText);
+   });
+  }
+ }
+ if(r.badHabits.length>0){
+  h+=heading("Problem habits");
+  r.badHabits.slice(0,3).forEach(function(b){
+   h+=line(b.name+" · "+b.occDays30+" occurrence days (30d) · "+b.impact30+" pts lost · "+b.trend);
+  });
+ }
+ if(r.weekdayStrongest&&r.weekdayWeakest){
+  h+=line("Strongest day: "+r.weekdayStrongest[0]+" "+r.weekdayStrongest[1]+"% · Weakest: "+r.weekdayWeakest[0]+" "+r.weekdayWeakest[1]+"%");
+ }
+ if(r.balanceIntel.net30!==0||r.balanceIntel.netPrev30!==0||r.balanceIntel.txCount30>0){
+  h+=line("Points (30d): "+fmtSigned(r.balanceIntel.net30)+" (prior "+fmtSigned(r.balanceIntel.netPrev30)+") · avg "+fmtSigned(Math.round(r.balanceIntel.avgDailyNet30))+"/day");
+  if(r.balanceIntel.largestPositiveName)h+=line("Top earner: "+r.balanceIntel.largestPositiveName+" "+fmtSigned(r.balanceIntel.largestPositiveNet)+" pts net");
+  if(r.balanceIntel.largestNegativeName)h+=line("Biggest drain: "+r.balanceIntel.largestNegativeName+" "+fmtSigned(r.balanceIntel.largestNegativeNet)+" pts net");
+ }
+ if(r.streakAtRiskName)h+=line("Streak at risk today: "+r.streakAtRiskName);
+ r.forecasts.forEach(function(f){h+=line(f);});
+ if(r.recommendations.length>0){
+  h+=heading("Recommendations");
+  r.recommendations.forEach(function(rec){
+   h+='<div style="font-size:13px;font-weight:700;margin-top:6px">'+esc(rec.title+" ["+rec.tag.toLowerCase()+"]")+'</div>';
+   h+=line(rec.detail+". "+rec.action);
+  });
+ }
+ h+='</div>';
+ return h;
 }
 
 /* ---- navigation / UI state ---- */
@@ -904,6 +1340,7 @@ function renderGraph(){
  hHTML+=legendRow("Overall",state.settings.darkMode?"#ffffff":"#0f172a",overall,null,null);
  habits.forEach(function(x,i){hHTML+=legendRow(x.name,x.color,series[i],x.id,computeStreaks(x).current,!isGood(x));});
  hHTML+='</div>';
+ hHTML+=intelHTML();
  return hHTML;
 }
 
