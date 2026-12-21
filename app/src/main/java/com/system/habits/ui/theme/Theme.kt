@@ -19,11 +19,12 @@ import com.system.habits.data.ThemeMode
 // white, secondary text is a light blue-grey that stays comfortably readable on
 // the dark glass surfaces, and outlines are lifted so borders do not vanish.
 // Accent colours and the overall visual identity are unchanged.
-val DarkBackgroundBase = Color(0xFF0B0C12)
-val DarkSurfaceBase = Color(0xFF161922)
-val DarkOnSurface = Color(0xFFFFFFFF)
-val DarkOnSurfaceVariant = Color(0xFFD8DCE8)
-val DarkOutline = Color(0xFF5A6378)
+val DarkBackgroundBase = Color(0xFF111318)
+val DarkSurfaceBase = Color(0xFF1B1F27)
+val DarkOnSurface = Color(0xFFF5F6FA)
+val DarkOnSurfaceVariant = Color(0xFFB4BAC7)
+val DarkOutline = Color(0xFF5F6B82)
+val DarkDivider = Color(0xFF343A46)
 val LightOnSurfaceVariant = Color(0xFF454D5E)
 
 @Composable
@@ -46,23 +47,24 @@ fun SystemTheme(
             onPrimary = Color(0xFF121212),
             primaryContainer = accent.copy(alpha = 0.25f),
             onPrimaryContainer = DarkOnSurface,
-            secondary = Color(0xFFC9CEDB),
+            secondary = Color(0xFFB4BAC7),
             onSecondary = Color(0xFF121212),
             // Glass surfaces: translucent fills over the ambient glow layer drawn
             // in AppRoot. No per-item backdrop blur (scroll performance); the
             // translucency + thin outline borders give the glass feel cheaply.
             background = if (themeMode == ThemeMode.BLACK) Color.Black else DarkBackgroundBase,
             onBackground = DarkOnSurface,
-            surface = if (themeMode == ThemeMode.BLACK) Color(0xE60A0A0E) else Color(0xCC161922),
+            surface = if (themeMode == ThemeMode.BLACK) Color(0xE60A0A0E) else Color(0xCC1B1F27),
             onSurface = DarkOnSurface,
-            surfaceVariant = if (themeMode == ThemeMode.BLACK) Color(0xCC17171C) else Color(0xB3222633),
-            surfaceContainerLowest = if (themeMode == ThemeMode.BLACK) Color(0xE60A0A0E) else Color(0xCC12141C),
-            surfaceContainerLow = if (themeMode == ThemeMode.BLACK) Color(0xE60C0C10) else Color(0xCC171A24),
-            surfaceContainer = if (themeMode == ThemeMode.BLACK) Color(0xE60A0A0E) else Color(0xCC161922),
-            surfaceContainerHigh = if (themeMode == ThemeMode.BLACK) Color(0xD914141A) else Color(0xD91E222E),
-            surfaceContainerHighest = if (themeMode == ThemeMode.BLACK) Color(0xD91A1A20) else Color(0xD9262A38),
+            surfaceVariant = if (themeMode == ThemeMode.BLACK) Color(0xCC17171C) else Color(0xB3222733),
+            surfaceContainerLowest = if (themeMode == ThemeMode.BLACK) Color(0xE60A0A0E) else Color(0xCC14171F),
+            surfaceContainerLow = if (themeMode == ThemeMode.BLACK) Color(0xE60C0C10) else Color(0xCC171B23),
+            surfaceContainer = if (themeMode == ThemeMode.BLACK) Color(0xE60A0A0E) else Color(0xCC1B1F27),
+            surfaceContainerHigh = if (themeMode == ThemeMode.BLACK) Color(0xD914141A) else Color(0xD9222733),
+            surfaceContainerHighest = if (themeMode == ThemeMode.BLACK) Color(0xD91A1A20) else Color(0xD9262D3B),
             onSurfaceVariant = DarkOnSurfaceVariant,
             outline = DarkOutline,
+            outlineVariant = DarkDivider,
             error = Color(0xFFF87171)
         )
     } else {
@@ -80,28 +82,34 @@ fun SystemTheme(
             surfaceVariant = Color(0xFFEDEDED),
             onSurfaceVariant = LightOnSurfaceVariant,
             outline = Color(0xFFB9BEC9),
+            outlineVariant = Color(0xFFD9DEE8),
             error = Color(0xFFD32F2F)
         )
     }
     // v3.4.1: balanced, phone-friendly type scale. Headings/titles were slightly
     // oversized; body and small text keep comfortable sizes (nothing tiny).
+    // v3.5.1: exact T93 target scale. Screen titles 20sp SemiBold, section
+    // headings 16sp SemiBold, card/habit text 14sp Medium, body 13sp,
+    // description 12sp, buttons 13sp Medium, large stats 24sp SemiBold.
+    // labelSmall is 11sp (not 10sp) as a readability floor; nav labels are
+    // set explicitly to 10sp in the bottom bar per spec.
     val typography = Typography(
-        headlineMedium = TextStyle(fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 32.sp),
-        headlineSmall = TextStyle(fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
+        headlineMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 30.sp),
+        headlineSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp),
         titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp),
         titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 21.sp),
-        titleSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 19.sp),
-        bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 23.sp),
-        bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 21.sp),
-        bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
-        labelLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 19.sp),
-        labelMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp),
-        labelSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp)
+        titleSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 19.sp),
+        bodyLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+        bodyMedium = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
+        bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
+        labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 17.sp),
+        labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
+        labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 14.sp)
     )
     val shapes = Shapes(
-        small = RoundedCornerShape(8.dp),
-        medium = RoundedCornerShape(16.dp),
-        large = RoundedCornerShape(20.dp)
+        small = RoundedCornerShape(10.dp),
+        medium = RoundedCornerShape(14.dp),
+        large = RoundedCornerShape(14.dp)
     )
     MaterialTheme(colorScheme = colorScheme, typography = typography, shapes = shapes, content = content)
 }

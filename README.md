@@ -243,7 +243,7 @@ distribution so it is installable; no production keystore is committed.
 
 ## LevelUp Web (browser)
 
-A standalone web version matching the v3.5.0 screens is in `webapp/`
+A standalone web version matching the v3.5.1 screens (compact sizing, fixed 64dp bottom bar) is in `webapp/`
 (publish copy: `docs/index.html`, served by GitHub Pages from `/docs`).
 It keeps data only in the browser localStorage, uses the same points
 rules, and does not sync with this Android app — see `webapp/README.md`.

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#05070d">
+<meta name="theme-color" content="#111318">
 <title>LevelUp — Web</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2305070d'/%3E%3Crect x='10' y='44' width='12' height='10' fill='%23a855f7'/%3E%3Crect x='24' y='34' width='12' height='20' fill='%233b82f6'/%3E%3Crect x='38' y='22' width='12' height='32' fill='%2300b4ad'/%3E%3Crect x='52' y='12' width='8' height='42' fill='%23ff9800'/%3E%3C/svg%3E">
 <style>
@@ -24,7 +24,7 @@ body{background:var(--bg);min-height:100vh}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 input,select,textarea{font:inherit;color:var(--text)}
 a{color:#93c5fd}
-#app{max-width:460px;margin:0 auto;padding:8px 16px 96px;min-height:100vh}
+#app{max-width:460px;margin:0 auto;padding:8px 16px 168px;min-height:100vh}
 .topbar{display:flex;align-items:center;gap:10px;min-height:56px}
 .topbar .sp{flex:1}
 .iconbtn{width:44px;height:44px;min-width:44px;border-radius:999px;background:var(--card2);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center;font-size:20px;line-height:1}
@@ -55,13 +55,19 @@ h1.title{font-size:20px;margin:0;font-weight:600}
 .cell.today{outline:2px solid #fff;outline-offset:-1px}
 body.light .cell.today{outline-color:#0f172a}
 .cell:active{transform:scale(.92)}
-.fswitch{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:4px;background:#222733;border:1px solid var(--border);border-radius:999px;padding:6px;box-shadow:var(--shadow);z-index:40}
+.fswitch{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));display:flex;gap:4px;background:#222733;border:1px solid var(--border);border-radius:999px;padding:6px;box-shadow:var(--shadow);z-index:40}
 body.light .fswitch{background:rgba(255,255,255,.92)}
 .fswitch button{width:58px;height:52px;border-radius:999px;font-size:21px;color:var(--muted);display:flex;align-items:center;justify-content:center}
 .fswitch button.sel{background:#8B7CFF;color:#fff}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:88px;background:#141b2e;color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:10px 14px;font-size:13px;font-weight:600;z-index:50;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .18s;max-width:92vw;text-align:center}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:152px;background:#141b2e;color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:10px 14px;font-size:13px;font-weight:600;z-index:50;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .18s;max-width:92vw;text-align:center}
 body.light .toast{background:#0f172a}
 .toast.show{opacity:1}
+.bnav{position:fixed;left:0;right:0;bottom:0;height:calc(64px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:rgba(27,31,39,.96);border-top:1px solid var(--border);display:flex;z-index:45}
+.bnav button{flex:1;background:none;border:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--muted);font-size:10px;font-weight:500;min-height:48px;cursor:pointer;font-family:inherit}
+.bnav button .ic{font-size:21px;line-height:1;padding:3px 14px;border-radius:999px}
+.bnav button.sel{color:var(--text);font-weight:600}
+.bnav button.sel .ic{background:var(--card2)}
+body.light .bnav{background:rgba(255,255,255,.96)}
 .seg{display:flex;background:var(--card2);border:1px solid var(--border);border-radius:999px;padding:4px;gap:4px}
 body.light .seg{background:#E8EDF5}
 .seg button{flex:1;border-radius:999px;min-height:42px;padding:8px;font-size:13px;font-weight:500;color:var(--muted)}
@@ -1301,6 +1307,12 @@ function saveHabit(){
 function isEditId(){return editId!=null?habitById(editId):null;}
 
 /* ---- render dispatcher & init ---- */
+function bottomNavHTML(cur){
+ const items=[["home","\u2302","Home","goHome()"],["graph","\u2197","Graph","goGraph()"],["calendar","\u25A6","Calendar","goCalendar(todayEpoch(),'home')"],["settings","\u2699","Settings","goSettings()"]];
+ let h='<nav class="bnav" aria-label="Main">';
+ for(const it of items){h+='<button class="'+(cur===it[0]?"sel":"")+'" onclick="'+it[3]+'"><span class="ic">'+it[1]+'</span>'+it[2]+'</button>';}
+ return h+'</nav>';
+}
 function render(){
  let html="";
  try{
@@ -1319,6 +1331,7 @@ function render(){
  }catch(e){
   html='<div class="card empty" style="margin-top:20px"><div class="et">Something went wrong</div>'+esc(e.message||e)+'<br><button class="btn2" onclick="goHome()">Back to habits</button></div>';
  }
+ if(screen==="home"||screen==="graph"||screen==="calendar"||screen==="settings")html+=bottomNavHTML(screen);
  document.getElementById("app").innerHTML=html;
 }
 processPending();

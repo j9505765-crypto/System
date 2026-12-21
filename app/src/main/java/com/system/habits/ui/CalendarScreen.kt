@@ -123,7 +123,7 @@ fun CalendarScreen(
         Text("Green = all done · Amber = some done · Tap any date to view and correct it. • = note saved.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(selected.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 if (selected.isAfter(today)) Text("Future date — habits can't be marked yet. Notes can still be saved.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val dayHabits = active.filter { isScheduledOn(it, selected) || doneByHabitDay.containsKey(it.id to selected.toEpochDay()) }

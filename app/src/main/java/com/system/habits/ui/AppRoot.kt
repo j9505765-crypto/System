@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -41,6 +44,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -549,7 +553,7 @@ fun BalanceHeaderPill(balance: Long, onClick: (() -> Unit)?, compact: Boolean = 
             .semantics { contentDescription = "Balance ${BalanceLogic.formatPoints(balance)} points" }
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 8.dp else 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -561,8 +565,9 @@ fun BalanceHeaderPill(balance: Long, onClick: (() -> Unit)?, compact: Boolean = 
             Spacer(modifier = Modifier.width(if (compact) 6.dp else 8.dp))
             Text(
                 BalanceLogic.formatSigned(balance),
-                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelLarge,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = if (balance < 0) scheme.error else scheme.onSurface,
                 maxLines = 1,
                 softWrap = false
@@ -573,6 +578,52 @@ fun BalanceHeaderPill(balance: Long, onClick: (() -> Unit)?, compact: Boolean = 
                 style = MaterialTheme.typography.labelMedium,
                 color = scheme.onSurfaceVariant
             )
+        }
+    }
+}
+
+
+/** v3.5.1 fixed bottom navigation (user-approved): 64dp bar, 21dp icons,
+ * 10sp labels, always visible on the main destinations. Hidden on the
+ * push screens (habit form, habit detail) so their own save/back bars
+ * and the keyboard are never covered. */
+@Composable
+fun LevelUpBottomBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val items = listOf(MainTab.DASHBOARD, MainTab.STATISTICS, MainTab.CALENDAR, MainTab.BALANCE, MainTab.SETTINGS)
+    Box(
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp)
+            .background(scheme.surface.copy(alpha = 0.96f))
+    ) {
+        Box(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(1.dp).background(scheme.outlineVariant))
+        Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            items.forEach { item ->
+                val isSelected = selected == item
+                Column(
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        .clickable { onSelect(item) }
+                        .semantics { contentDescription = item.label; this.selected = isSelected },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Box(
+                        modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                            .background(if (isSelected) scheme.primaryContainer else Color.Transparent)
+                            .padding(horizontal = 14.dp, vertical = 3.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(item.glyph, fontSize = 21.sp, color = if (isSelected) scheme.onSurface else scheme.onSurfaceVariant)
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        if (item == MainTab.STATISTICS) "Graph" else item.label,
+                        fontSize = 10.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (isSelected) scheme.onSurface else scheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
         }
     }
 }
@@ -656,10 +707,15 @@ fun SystemAppRoot(vm: SystemViewModel) {
             GlassBackground()
             Scaffold(
                 containerColor = Color.Transparent,
+                bottomBar = {
+                    if (!formOpen && detailId == null) {
+                        LevelUpBottomBar(selected = tab, onSelect = { tab = it })
+                    }
+                }
             ) { padding ->
                 Box(modifier = Modifier.fillMaxSize().padding(padding)) {
                   Column(modifier = Modifier.fillMaxSize()) {
-                    if (!formOpen && tab != MainTab.DASHBOARD && tab != MainTab.STATISTICS && tab != MainTab.SETTINGS) {
+                    if (!formOpen && (detailId != null || (tab != MainTab.DASHBOARD && tab != MainTab.STATISTICS && tab != MainTab.SETTINGS))) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.End,
@@ -878,7 +934,7 @@ fun SystemAppRoot(vm: SystemViewModel) {
                 visible = feedbackVisible && feedback != null,
                 enter = fadeIn() + slideInVertically { it / 2 },
                 exit = fadeOut(),
-                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 92.dp)
+                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 156.dp)
             ) {
                 val current = feedback
                 if (current != null) {

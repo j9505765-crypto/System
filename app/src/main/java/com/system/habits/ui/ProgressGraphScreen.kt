@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -119,6 +120,7 @@ fun ProgressGraphScreen(
         while (!d.isAfter(today)) { out.add(d); d = d.plusDays(1) }
         out
     }
+    val overallLineColor = MaterialTheme.colorScheme.onSurface
     val lines = remember(days, active, completionsByHabit, skippedByHabit, today) {
         fun trailingPct(habit: HabitEntity, end: LocalDate): Float? {
             if (end.isBefore(effectiveStart(habit))) return null
@@ -154,7 +156,7 @@ fun ProgressGraphScreen(
             if (schedTotal == 0) null else (doneTotal * 100f) / schedTotal
         }
         listOf(
-            GraphLine(null, "Overall (all habits)", Color.White, false, true, overallPts,
+            GraphLine(null, "Overall (all habits)", overallLineColor, false, true, overallPts,
                 overallPts.lastOrNull { it != null }?.let { kotlin.math.round(it).toInt() }, 0)
         ) + built
     }
@@ -165,12 +167,12 @@ fun ProgressGraphScreen(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "Back" }) {
                 Text("\u2190", fontSize = 24.sp)
             }
             Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
-                Text("Overall Progress", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2)
+                Text("Overall Progress", style = MaterialTheme.typography.titleMedium, maxLines = 2)
                 Text(
                     "Higher is better. Bad habits show days avoided %.",
                     style = MaterialTheme.typography.bodySmall,
@@ -204,13 +206,13 @@ fun ProgressGraphScreen(
             )
         } else {
             Card(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(14.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth().height(232.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth().height(200.dp)) {
                         Column(modifier = Modifier.width(34.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                             Text("100%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("50%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -263,12 +265,12 @@ fun ProgressGraphScreen(
 
             // Legend / basic explanation underneath the graph.
             Card(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(14.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Lines in this graph", style = MaterialTheme.typography.titleSmall)
                     lines.forEach { line ->
                         Row(
@@ -327,7 +329,7 @@ fun ProgressGraphScreen(
                     Text("How to read it", style = MaterialTheme.typography.titleSmall)
                     Text(
                         "\u2022 Each coloured line is one habit, in the colour you picked for it when creating or editing it.\n" +
-                            "\u2022 The thick white line is Overall \u2014 all your habits combined.\n" +
+                            "\u2022 The thick line is Overall \u2014 all your habits combined.\n" +
                             "\u2022 Line height is the % of the last 14 scheduled days done. For bad habits it is the % avoided, so up is good there too.\n" +
                             "\u2022 A rising line means you are doing that habit more regularly (or avoiding the bad one more). A falling line means it is slipping.\n" +
                             "\u2022 The % at the right is that line's latest value. Tap any habit line above to open that habit.",

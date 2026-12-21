@@ -26,6 +26,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -293,10 +294,10 @@ fun HabitFormScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White),
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .background(Brush.verticalGradient(listOf(Color(0xFF9A8BFF), Color(0xFF7F6BEF))), RoundedCornerShape(50.dp))
-                    .navigationBarsPadding().imePadding().height(52.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF8B7CFF), Color(0xFF7F6BEF))), RoundedCornerShape(50.dp))
+                    .navigationBarsPadding().imePadding().height(48.dp)
             ) {
-                Text(if (initial == null) "Add Habit" else "Save changes", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(if (initial == null) "Add Habit" else "Save changes", style = MaterialTheme.typography.labelLarge)
             }
         }
         if (form.showIconPicker) {
@@ -331,11 +332,11 @@ fun HabitFormScreen(
 @Composable
 private fun HabitFormHeader(isNew: Boolean, onBack: () -> Unit, balance: Long) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+            modifier = Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
                 .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
                 .clickable { onBack() }.semantics { contentDescription = "Back" },
             contentAlignment = Alignment.Center
@@ -344,7 +345,6 @@ private fun HabitFormHeader(isNew: Boolean, onBack: () -> Unit, balance: Long) {
         Text(
             if (isNew) "New Habit" else "Edit Habit",
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f),
             maxLines = 1
         )
@@ -380,7 +380,7 @@ private fun HabitIconSection(form: HabitFormState, previewIcon: String, previewV
                         ) { Text("\u270E", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
                     }
                     TextButton(onClick = { form.showIconPicker = true }) {
-                        Text("Change icon", color = Color(0xFF60A5FA), fontWeight = FontWeight.SemiBold)
+                        Text("Change icon", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                     }
                     OutlinedTextField(
                         value = form.emojiText,
@@ -388,7 +388,7 @@ private fun HabitIconSection(form: HabitFormState, previewIcon: String, previewV
                         label = { Text("Custom emoji (optional)") },
                         supportingText = { Text("Or type any emoji/symbol — this is what shows on the card.") },
                         singleLine = true,
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -610,7 +610,7 @@ private fun HabitReminderSection(form: HabitFormState, reminderSummary: String, 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     FormLabel("Reminder")
                     Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                             .clickable { form.showReminderControls = !form.showReminderControls }
                             .padding(horizontal = 18.dp, vertical = 16.dp)
@@ -642,7 +642,7 @@ private fun HabitCategorySection(form: HabitFormState, selectedCategoryName: Str
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     FormLabel("Categories")
                     Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                             .clickable { form.showCategoryPicker = true }
                             .padding(horizontal = 18.dp, vertical = 16.dp)
@@ -659,7 +659,7 @@ private fun HabitCategorySection(form: HabitFormState, selectedCategoryName: Str
 @Composable
 private fun HabitDeleteSection(form: HabitFormState) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { form.showDeleteConfirm = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                        OutlinedButton(onClick = { form.showDeleteConfirm = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
                             Text("Delete habit", color = MaterialTheme.colorScheme.error)
                         }
                         Text("Saving edits keeps the habit's history. Deleting removes the habit and all of its completions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -831,7 +831,7 @@ private fun RoundField(
         isError = isError,
         supportingText = supportingText?.let { { Text(it) } },
         keyboardOptions = keyboardOptions,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -845,7 +845,7 @@ private fun RoundField(
             unfocusedSupportingTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
             errorSupportingTextColor = MaterialTheme.colorScheme.error
         ),
-        textStyle = MaterialTheme.typography.bodyMedium,
+        textStyle = MaterialTheme.typography.bodyLarge,
         modifier = modifier
     )
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -100,7 +101,7 @@ fun KitHomeScreen(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 112.dp)
         ) {
             Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(modifier = Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircleChromeButton("\u2699", "Settings") { onOpenSettings() }
                     Spacer(modifier = Modifier.weight(1f))
                     BalanceHeaderPill(balance = balance, onClick = onOpenBalance)
@@ -123,7 +124,7 @@ fun KitHomeScreen(
                         .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(50))
                         .clickable { if (mode == HomeViewMode.TABLE) tableOffset = 0 else onOpenCalendar() }
                         .semantics { contentDescription = if (mode == HomeViewMode.TABLE) "Last 5 days, tap to jump to latest" else "Open calendar" }
-                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
                 ) {
                     Text(if (mode == HomeViewMode.TABLE) "Last 5 days" else "${shownMonth.format(monthFormatter)}  \u25BE", style = MaterialTheme.typography.bodyMedium)
                 }
@@ -136,7 +137,7 @@ fun KitHomeScreen(
                     modifier = Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF9A8CFF))
                         .clickable { onAdd() }.semantics { contentDescription = "Add habit" },
                     contentAlignment = Alignment.Center
-                ) { Text("+", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
+                ) { Text("+", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
             }
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -245,7 +246,7 @@ private fun MonthCard(habit: HabitEntity, month: YearMonth, completed: Set<Local
     val doneCount = scheduled.count { completed.contains(it) }
     val pct = if (scheduled.isEmpty()) 0 else ((doneCount * 100.0) / scheduled.size).toInt()
     Card(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(14.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)),
         modifier = Modifier.fillMaxWidth().clickable { onOpen() }
@@ -255,7 +256,7 @@ private fun MonthCard(habit: HabitEntity, month: YearMonth, completed: Set<Local
                 HabitIconTile(habit.icon, habit.color, size = 40.dp)
                 Spacer(modifier = Modifier.width(9.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(habit.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(habit.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         when {
                             habit.archived -> "Archived"
@@ -303,7 +304,7 @@ private fun MonthCard(habit: HabitEntity, month: YearMonth, completed: Set<Local
 @Composable
 private fun TableCard(habits: List<HabitEntity>, days: List<LocalDate>, completionsByHabit: Map<Long, Set<LocalDate>>, skippedByHabit: Map<Long, Set<LocalDate>>, today: LocalDate, onDayTap: (HabitEntity, LocalDate) -> Unit, onOpen: (Long) -> Unit) {
     Card(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(14.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)),
         modifier = Modifier.fillMaxWidth()
@@ -342,12 +343,12 @@ private fun TableCard(habits: List<HabitEntity>, days: List<LocalDate>, completi
                                 contentAlignment = Alignment.Center
                             ) {
                                 val v = vectorForStoredIcon(habit.icon)
-                                if (v != null) Icon(v, contentDescription = habit.icon, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
-                                else Text(habit.icon, color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                if (v != null) Icon(v, contentDescription = habit.icon, tint = textColorFor(habit.color), modifier = Modifier.size(22.dp))
+                                else Text(habit.icon, color = textColorFor(habit.color), fontSize = 17.sp, fontWeight = FontWeight.Bold)
                             }
                             Spacer(modifier = Modifier.width(9.dp))
                             Column {
-                                Text(habit.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(habit.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (habit.isBad()) Text("Bad habit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -381,12 +382,12 @@ private fun WideCard(habit: HabitEntity, completed: Set<LocalDate>, skipped: Set
     val streaks = remember(habit.id, completed, today) { computeStreaks(habit, completed, today) }
     val cells = remember(habit.id, today) { paddedGridDays(lastScheduledDays(habit, today, 84), 84) }
     Card(
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(14.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f)),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier.size(54.dp).clip(RoundedCornerShape(16.dp))
@@ -395,12 +396,12 @@ private fun WideCard(habit: HabitEntity, completed: Set<LocalDate>, skipped: Set
                     contentAlignment = Alignment.Center
                 ) {
                     val v = vectorForStoredIcon(habit.icon)
-                    if (v != null) Icon(v, contentDescription = habit.icon, tint = textColorFor(habit.color), modifier = Modifier.size(28.dp))
+                    if (v != null) Icon(v, contentDescription = habit.icon, tint = textColorFor(habit.color), modifier = Modifier.size(20.dp))
                     else Text(habit.icon, color = textColorFor(habit.color), fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f).clickable { onOpen() }) {
-                    Text(habit.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(habit.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         when {
                             habit.paused -> "Paused"
@@ -413,14 +414,14 @@ private fun WideCard(habit: HabitEntity, completed: Set<LocalDate>, skipped: Set
                     )
                 }
                 Box(
-                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(18.dp))
+                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
                         .background(if (doneToday) Color(habit.color) else MaterialTheme.colorScheme.surfaceVariant)
-                        .then(if (!doneToday) Modifier.border(1.5.dp, Color(habit.color).copy(alpha = 0.6f), RoundedCornerShape(18.dp)) else Modifier)
+                        .then(if (!doneToday) Modifier.border(1.5.dp, Color(habit.color).copy(alpha = 0.6f), RoundedCornerShape(14.dp)) else Modifier)
                         .clickable { onDayTap(today) }
                         .semantics { contentDescription = if (doneToday) "Undo ${habit.name} today" else "Complete ${habit.name} today" },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("\u2713", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = if (doneToday) textColorFor(habit.color) else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("\u2713", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = if (doneToday) textColorFor(habit.color) else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
