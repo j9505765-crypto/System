@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -63,6 +65,10 @@ import com.system.habits.data.BalanceTransactionEntity
 import com.system.habits.data.ThemeMode
 import java.util.Locale
 
+enum class SettingsTab(val label: String) {
+    BALANCE("Balance"), THEME("Theme"), EXPORT("Export data"), BEHAVIOUR("Behaviour"), NOTIFICATIONS("Notifications"), DATA("Data & Reset")
+}
+
 @Composable
 fun SettingsScreen(
     prefs: AppPrefs,
@@ -91,13 +97,15 @@ fun SettingsScreen(
     balanceSettings: BalanceSettingsEntity? = null,
     onManualCorrection: (Long, String) -> Unit = { _, _ -> },
     onBack: (() -> Unit)? = null,
-    onOpenCalendar: () -> Unit = {}
+    onOpenCalendar: () -> Unit = {},
+    initialTab: SettingsTab = SettingsTab.BALANCE,
+    onLoadSampleData: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var showResetWarning by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
-    var showBalance by remember { mutableStateOf(false) }
+    var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
 
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -141,208 +149,184 @@ fun SettingsScreen(
         }
     }
 
-    // Balance & corrections now live inside Settings (top-left gear), as
-    // requested: tapping the Balance card below swaps this screen for the
-    // full balance history + manual-correction form, with back to Settings.
-    // (Placed after every remember/launcher above so composition stays stable.)
-    if (showBalance) {
-        BalanceScreen(
-            balance = balance,
-            transactions = transactions,
-            balanceSettings = balanceSettings,
-            onBack = { showBalance = false },
-            onManualCorrection = onManualCorrection
-        )
-        return
-    }
 
-    Column(
-        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Row(modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             onBack?.let { back ->
                 IconButton(onClick = back, modifier = Modifier.semantics { contentDescription = "Back" }) {
-                    Text("\u2190", fontSize = 24.sp)
+                    Text("\u2190", fontSize = 24.sp, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
-            Text("Settings", style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            BalanceHeaderPill(balance = balance, onClick = { showBalance = true }, compact = true)
+            Text("Settings", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            BalanceHeaderPill(balance = balance, onClick = { selectedTab = SettingsTab.BALANCE }, compact = true)
         }
-
-        SettingsCard(title = "Balance & corrections") {
-            Text(
-                BalanceLogic.formatSigned(balance) + " points",
-                style = MaterialTheme.typography.headlineMedium,
-                color = if (balance < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                "Earned " + BalanceLogic.formatSigned(BalanceLogic.totalEarned(transactions)) +
-                    " \u00B7 Deducted " + BalanceLogic.formatSigned(-BalanceLogic.totalDeducted(transactions)) +
-                    ". All rewards, penalties, charges and corrections are recorded here.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Button(onClick = { showBalance = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("Open balance & corrections")
-            }
-            OutlinedButton(onClick = onOpenCalendar, modifier = Modifier.fillMaxWidth()) {
-                Text("Open calendar")
+        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SettingsTab.entries.forEach { tab ->
+                val selected = selectedTab == tab
+                Box(
+                    modifier = Modifier.heightIn(min = 48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                        .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), androidx.compose.foundation.shape.RoundedCornerShape(50))
+                        .clickable { selectedTab = tab }
+                        .semantics { contentDescription = tab.label }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(tab.label, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, softWrap = false)
+                }
             }
         }
-
-        SettingsCard(title = "Appearance") {
-            SectionHeader("Theme")
-            RadioSettingRow(prefs.themeMode == ThemeMode.SYSTEM, "System", "Follow Android appearance") { onThemeChange(ThemeMode.SYSTEM) }
-            RadioSettingRow(prefs.themeMode == ThemeMode.LIGHT, "Light", "Bright surfaces") { onThemeChange(ThemeMode.LIGHT) }
-            RadioSettingRow(prefs.themeMode == ThemeMode.DARK, "Dark", "Deep charcoal (default look)") { onThemeChange(ThemeMode.DARK) }
-            RadioSettingRow(prefs.themeMode == ThemeMode.BLACK, "Pure black", "True black background for OLED screens") { onThemeChange(ThemeMode.BLACK) }
-            Spacer(modifier = Modifier.height(6.dp))
-            SectionHeader("Accent colour")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ACCENT_COLORS.forEach { candidate ->
-                    val selected = prefs.accentColor == candidate
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color(candidate))
-                            .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
-                            .clickable { onAccentChange(candidate) }
-                            .semantics { contentDescription = "Accent colour" },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (selected) Text("\u2713", color = textColorFor(candidate), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            when (selectedTab) {
+                SettingsTab.BALANCE -> BalanceContent(balance, transactions, balanceSettings, onManualCorrection)
+                SettingsTab.THEME -> {
+                SettingsCard(title = "Appearance") {
+                    SectionHeader("Theme")
+                    RadioSettingRow(prefs.themeMode == ThemeMode.SYSTEM, "System", "Follow Android appearance") { onThemeChange(ThemeMode.SYSTEM) }
+                    RadioSettingRow(prefs.themeMode == ThemeMode.LIGHT, "Light", "Bright surfaces") { onThemeChange(ThemeMode.LIGHT) }
+                    RadioSettingRow(prefs.themeMode == ThemeMode.DARK, "Dark", "Deep charcoal (default look)") { onThemeChange(ThemeMode.DARK) }
+                    RadioSettingRow(prefs.themeMode == ThemeMode.BLACK, "Pure black", "True black background for OLED screens") { onThemeChange(ThemeMode.BLACK) }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SectionHeader("Accent colour")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ACCENT_COLORS.forEach { candidate ->
+                            val selected = prefs.accentColor == candidate
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(candidate))
+                                    .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+                                    .clickable { onAccentChange(candidate) }
+                                    .semantics { contentDescription = "Accent colour" },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (selected) Text("\u2713", color = textColorFor(candidate), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SectionHeader("Habit cards")
+                    RadioSettingRow(prefs.cardDensity == CardDensity.COMFORTABLE, "Comfortable", "Roomier cards with more breathing space") { onDensityChange(CardDensity.COMFORTABLE) }
+                    RadioSettingRow(prefs.cardDensity == CardDensity.COMPACT, "Compact", "Denser cards, more habits per screen") { onDensityChange(CardDensity.COMPACT) }
+                }
+                }
+                SettingsTab.EXPORT -> {
+                SettingsCard(title = "Sharing & export") {
+                    OutlinedButton(onClick = onShareProgressText, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Share weekly progress (text)") }
+                    OutlinedButton(onClick = onShareProgressImage, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Share progress image") }
+                    OutlinedButton(onClick = onShareHistoryCsv, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Export habit history (CSV)") }
+                    OutlinedButton(onClick = onShareTransactionsCsv, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Export transactions (CSV)") }
+                    OutlinedButton(onClick = onShareStatsJson, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Export statistics (JSON)") }
+                }
+                SettingsCard(title = "Backup") {
+                    Button(onClick = { exportLauncher.launch("system-backup.json") }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text("Export backup")
+                    }
+                    OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text("Import backup")
+                    }
+                    statusMessage?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                     }
                 }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            SectionHeader("Habit cards")
-            RadioSettingRow(prefs.cardDensity == CardDensity.COMFORTABLE, "Comfortable", "Roomier cards with more breathing space") { onDensityChange(CardDensity.COMFORTABLE) }
-            RadioSettingRow(prefs.cardDensity == CardDensity.COMPACT, "Compact", "Denser cards, more habits per screen") { onDensityChange(CardDensity.COMPACT) }
-        }
-
-        SettingsCard(title = "Dashboard") {
-            SectionHeader("Layout")
-            RadioSettingRow(prefs.dashboardLayout == com.system.habits.data.DashboardLayout.CLASSIC, "Classic", "Today, Balance and Progress cards with details") { onDashboardLayoutChange(com.system.habits.data.DashboardLayout.CLASSIC) }
-            RadioSettingRow(prefs.dashboardLayout == com.system.habits.data.DashboardLayout.COMPACT, "Compact", "Shorter cards, less scrolling") { onDashboardLayoutChange(com.system.habits.data.DashboardLayout.COMPACT) }
-            RadioSettingRow(prefs.dashboardLayout == com.system.habits.data.DashboardLayout.SPLIT, "Split", "Short split sections that fit the screen") { onDashboardLayoutChange(com.system.habits.data.DashboardLayout.SPLIT) }
-            Spacer(modifier = Modifier.height(6.dp))
-            SectionHeader("Show on dashboard")
-            DashboardToggle("Today overview", prefs.showTodayCard) { onDashboardVisibilityChange(it, prefs.showBalanceCard, prefs.showProgressCard) }
-            DashboardToggle("Balance overview", prefs.showBalanceCard) { onDashboardVisibilityChange(prefs.showTodayCard, it, prefs.showProgressCard) }
-            DashboardToggle("Progress overview", prefs.showProgressCard) { onDashboardVisibilityChange(prefs.showTodayCard, prefs.showBalanceCard, it) }
-            Spacer(modifier = Modifier.height(6.dp))
-            SectionHeader("Section order")
-            val orderParts = prefs.dashboardOrder.split(",").map { it.trim() }
-            DashboardOrderRow("Today", orderParts.indexOf("today"), orderParts.size) { target ->
-                onDashboardOrderChange(moveSection(orderParts, "today", target))
-            }
-            DashboardOrderRow("Balance", orderParts.indexOf("balance"), orderParts.size) { target ->
-                onDashboardOrderChange(moveSection(orderParts, "balance", target))
-            }
-            DashboardOrderRow("Progress", orderParts.indexOf("progress"), orderParts.size) { target ->
-                onDashboardOrderChange(moveSection(orderParts, "progress", target))
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            SectionHeader("Missed-penalty grace period")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Grace days", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { onGraceChange((prefs.graceDays - 1).coerceAtLeast(0)) }, enabled = prefs.graceDays > 0, colors = readableDisabledOutlinedButtonColors()) { Text("−") }
-                Text(prefs.graceDays.toString(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 14.dp))
-                OutlinedButton(onClick = { onGraceChange((prefs.graceDays + 1).coerceAtMost(30)) }, enabled = prefs.graceDays < 30, colors = readableDisabledOutlinedButtonColors()) { Text("+") }
-            }
-            Text("A missed day is only penalised after this many grace days. 0 = penalise from the next day, as before.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-
-        SettingsCard(title = "Sharing & export") {
-            Text("Share a progress summary, a progress image, or export history and transactions as CSV/JSON. Backup export (below) stays the full restore file.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedButton(onClick = onShareProgressText, modifier = Modifier.fillMaxWidth()) { Text("Share weekly progress (text)") }
-            OutlinedButton(onClick = onShareProgressImage, modifier = Modifier.fillMaxWidth()) { Text("Share progress image") }
-            OutlinedButton(onClick = onShareHistoryCsv, modifier = Modifier.fillMaxWidth()) { Text("Export habit history (CSV)") }
-            OutlinedButton(onClick = onShareTransactionsCsv, modifier = Modifier.fillMaxWidth()) { Text("Export transactions (CSV)") }
-            OutlinedButton(onClick = onShareStatsJson, modifier = Modifier.fillMaxWidth()) { Text("Export statistics (JSON)") }
-        }
-
-        SettingsCard(title = "Behaviour") {
-            SectionHeader("Default sorting on Home")
-            RadioSettingRow(prefs.defaultSorting == DefaultSorting.MANUAL, "Manual order", "The order you arrange with Move up / Move down") { onSortingChange(DefaultSorting.MANUAL) }
-            RadioSettingRow(prefs.defaultSorting == DefaultSorting.NAME, "Name", "Alphabetical") { onSortingChange(DefaultSorting.NAME) }
-            RadioSettingRow(prefs.defaultSorting == DefaultSorting.PROGRESS, "Completion %", "Highest completion first") { onSortingChange(DefaultSorting.PROGRESS) }
-            RadioSettingRow(prefs.defaultSorting == DefaultSorting.STREAK, "Current streak", "Longest current streak first") { onSortingChange(DefaultSorting.STREAK) }
-        }
-
-        SettingsCard(title = "Notifications") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Habit reminders", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        if (prefs.notificationsEnabled) "On \u2014 reminders fire at each habit's time on scheduled days." else "Off \u2014 no reminders will fire.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
-                Switch(
-                    checked = prefs.notificationsEnabled,
-                    onCheckedChange = { enabled -> if (enabled) enableNotifications() else onNotificationsChange(false) }
-                )
-            }
-            OutlinedButton(
-                onClick = {
-                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                SettingsTab.BEHAVIOUR -> {
+                SettingsCard(title = "Dashboard") {
+                    SectionHeader("Layout")
+                    RadioSettingRow(prefs.dashboardLayout == com.system.habits.data.DashboardLayout.CLASSIC, "Classic", "Today, Balance and Progress cards with details") { onDashboardLayoutChange(com.system.habits.data.DashboardLayout.CLASSIC) }
+                    RadioSettingRow(prefs.dashboardLayout == com.system.habits.data.DashboardLayout.COMPACT, "Compact", "Shorter cards, less scrolling") { onDashboardLayoutChange(com.system.habits.data.DashboardLayout.COMPACT) }
+                    RadioSettingRow(prefs.dashboardLayout == com.system.habits.data.DashboardLayout.SPLIT, "Split", "Short split sections that fit the screen") { onDashboardLayoutChange(com.system.habits.data.DashboardLayout.SPLIT) }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SectionHeader("Show on dashboard")
+                    DashboardToggle("Today overview", prefs.showTodayCard) { onDashboardVisibilityChange(it, prefs.showBalanceCard, prefs.showProgressCard) }
+                    DashboardToggle("Balance overview", prefs.showBalanceCard) { onDashboardVisibilityChange(prefs.showTodayCard, it, prefs.showProgressCard) }
+                    DashboardToggle("Progress overview", prefs.showProgressCard) { onDashboardVisibilityChange(prefs.showTodayCard, prefs.showBalanceCard, it) }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SectionHeader("Section order")
+                    val orderParts = prefs.dashboardOrder.split(",").map { it.trim() }
+                    DashboardOrderRow("Today", orderParts.indexOf("today"), orderParts.size) { target ->
+                        onDashboardOrderChange(moveSection(orderParts, "today", target))
                     }
-                    context.startActivity(intent)
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Open Android notification settings") }
-        }
-
-        SettingsCard(title = "Backup") {
-            Text(
-                "Export all habits and history to one local JSON file on this phone, or import such a file. Importing replaces the current habits and history.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Button(onClick = { exportLauncher.launch("system-backup.json") }, modifier = Modifier.fillMaxWidth()) {
-                Text("Export backup")
+                    DashboardOrderRow("Balance", orderParts.indexOf("balance"), orderParts.size) { target ->
+                        onDashboardOrderChange(moveSection(orderParts, "balance", target))
+                    }
+                    DashboardOrderRow("Progress", orderParts.indexOf("progress"), orderParts.size) { target ->
+                        onDashboardOrderChange(moveSection(orderParts, "progress", target))
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SectionHeader("Missed-penalty grace period")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Grace days", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { onGraceChange((prefs.graceDays - 1).coerceAtLeast(0)) }, enabled = prefs.graceDays > 0, colors = readableDisabledOutlinedButtonColors()) { Text("−") }
+                        Text(prefs.graceDays.toString(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 14.dp))
+                        OutlinedButton(onClick = { onGraceChange((prefs.graceDays + 1).coerceAtMost(30)) }, enabled = prefs.graceDays < 30, colors = readableDisabledOutlinedButtonColors()) { Text("+") }
+                    }
+                    Text("A missed day is only penalised after this many grace days. 0 = penalise from the next day, as before.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                SettingsCard(title = "Behaviour") {
+                    SectionHeader("Default sorting on Home")
+                    RadioSettingRow(prefs.defaultSorting == DefaultSorting.MANUAL, "Manual order", "The order you arrange with Move up / Move down") { onSortingChange(DefaultSorting.MANUAL) }
+                    RadioSettingRow(prefs.defaultSorting == DefaultSorting.NAME, "Name", "Alphabetical") { onSortingChange(DefaultSorting.NAME) }
+                    RadioSettingRow(prefs.defaultSorting == DefaultSorting.PROGRESS, "Completion %", "Highest completion first") { onSortingChange(DefaultSorting.PROGRESS) }
+                    RadioSettingRow(prefs.defaultSorting == DefaultSorting.STREAK, "Current streak", "Longest current streak first") { onSortingChange(DefaultSorting.STREAK) }
+                }
+                }
+                SettingsTab.NOTIFICATIONS -> {
+                SettingsCard(title = "Notifications") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Habit reminders", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                            Text(
+                                if (prefs.notificationsEnabled) "On \u2014 reminders fire at each habit's time on scheduled days." else "Off \u2014 no reminders will fire.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = prefs.notificationsEnabled,
+                            onCheckedChange = { enabled -> if (enabled) enableNotifications() else onNotificationsChange(false) }
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            }
+                            context.startActivity(intent)
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) { Text("Open Android notification settings") }
+                }
+                }
+                SettingsTab.DATA -> {
+                if (!prefs.sampleDataLoaded) {
+                    Button(onClick = onLoadSampleData, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Load sample data") }
+                }
+                SettingsCard(title = "About LevelUp") {
+                    AboutRow("Version", BuildConfig.VERSION_NAME)
+                    AboutRow("Package", BuildConfig.APPLICATION_ID)
+                    AboutRow("Habits", habitCount.toString())
+                    AboutRow("Completions", completionCount.toString())
+                }
+                SettingsCard(title = "Data & Reset") {
+                    Text("Reset deletes all habits, history, Balance and preferences on this phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(
+                        onClick = { showResetWarning = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) { Text("Reset App") }
+                    statusMessage?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                }
             }
-            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Import backup")
-            }
-            statusMessage?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            }
+            Spacer(modifier = Modifier.height(20.dp))
         }
-
-        SettingsCard(title = "About LevelUp") {
-            AboutRow("Version", BuildConfig.VERSION_NAME)
-            AboutRow("Package", BuildConfig.APPLICATION_ID)
-            AboutRow("Habits", habitCount.toString())
-            AboutRow("Completions", completionCount.toString())
-            Text(
-                "Completely local. No account, cloud sync or internet is needed; everything is stored only on this phone.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingsCard(title = "Data & Reset") {
-            Text(
-                "LevelUp stores everything only on this phone. Resetting permanently deletes all habits, completion history, Balance points, transactions, categories, notes and preferences on this device. This cannot be undone \u2014 export a backup first if you might want it.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Button(
-                onClick = { showResetWarning = true },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Reset App") }
-            statusMessage?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
     }
 
     // Reset App, step 1: warning only. Nothing is erased on this tap.
@@ -401,9 +385,9 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsCard(title: String, content: @Composable () -> Unit) {
-    Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f))) {
+    Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f), contentColor = MaterialTheme.colorScheme.onSurface)) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             content.invoke()
         }
     }
@@ -418,7 +402,7 @@ private fun RadioSettingRow(selected: Boolean, title: String, subtitle: String, 
     ) {
         RadioButton(selected = selected, onClick = onClick)
         Column(modifier = Modifier.padding(start = 6.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -428,14 +412,14 @@ private fun RadioSettingRow(selected: Boolean, title: String, subtitle: String, 
 private fun AboutRow(label: String, value: String) {
     Row(modifier = Modifier.fillMaxWidth()) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 private fun DashboardToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
@@ -443,7 +427,7 @@ private fun DashboardToggle(label: String, checked: Boolean, onChange: (Boolean)
 @Composable
 private fun DashboardOrderRow(label: String, index: Int, size: Int, onMove: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
         TextButton(onClick = { onMove(index - 1) }, enabled = index > 0, colors = readableDisabledTextButtonColors()) { Text("Up") }
         TextButton(onClick = { onMove(index + 1) }, enabled = index in 0 until size - 1, colors = readableDisabledTextButtonColors()) { Text("Down") }
     }

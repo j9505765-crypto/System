@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -98,10 +99,10 @@ fun KitHomeScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 112.dp)
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 84.dp)
         ) {
             Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Row(modifier = Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(modifier = Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircleChromeButton("\u2699", "Settings") { onOpenSettings() }
                     Spacer(modifier = Modifier.weight(1f))
                     BalanceHeaderPill(balance = balance, onClick = onOpenBalance)
@@ -114,7 +115,6 @@ fun KitHomeScreen(
                             onClick = { onSortingChange(sorting); sortMenuOpen = false }
                         )
                     }
-                    DropdownMenuItem(text = { Text("Open calendar") }, onClick = { sortMenuOpen = false; onOpenCalendar() })
                 }
             }
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -126,12 +126,14 @@ fun KitHomeScreen(
                         .semantics { contentDescription = if (mode == HomeViewMode.TABLE) "Last 5 days, tap to jump to latest" else "Open calendar" }
                         .padding(horizontal = 12.dp, vertical = 7.dp)
                 ) {
-                    Text(if (mode == HomeViewMode.TABLE) "Last 5 days" else "${shownMonth.format(monthFormatter)}  \u25BE", style = MaterialTheme.typography.bodyMedium)
+                    Text(if (mode == HomeViewMode.TABLE) "Last 5 days" else "${shownMonth.format(monthFormatter)}  \u25BE", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 CircleChromeButton("\u2630", "Sort habits") { sortMenuOpen = true }
                 Spacer(modifier = Modifier.width(10.dp))
                 CircleChromeButton("\u2197", "Progress graph") { onOpenGraph() }
+                Spacer(modifier = Modifier.width(10.dp))
+                CircleChromeButton("\u25A6", "Calendar") { onOpenCalendar() }
                 Spacer(modifier = Modifier.width(10.dp))
                 Box(
                     modifier = Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF9A8CFF))
@@ -213,7 +215,7 @@ fun KitHomeScreen(
                 }
             }
         }
-        Box(modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)) {
+        Box(modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 10.dp)) {
             ViewModeSwitcher(mode, onViewModeChange)
         }
     }
@@ -248,7 +250,7 @@ private fun MonthCard(habit: HabitEntity, month: YearMonth, completed: Set<Local
     Card(
         shape = RoundedCornerShape(14.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), contentColor = MaterialTheme.colorScheme.onSurface),
         modifier = Modifier.fillMaxWidth().clickable { onOpen() }
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -256,7 +258,7 @@ private fun MonthCard(habit: HabitEntity, month: YearMonth, completed: Set<Local
                 HabitIconTile(habit.icon, habit.color, size = 40.dp)
                 Spacer(modifier = Modifier.width(9.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(habit.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(habit.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         when {
                             habit.archived -> "Archived"
@@ -306,7 +308,7 @@ private fun TableCard(habits: List<HabitEntity>, days: List<LocalDate>, completi
     Card(
         shape = RoundedCornerShape(14.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), contentColor = MaterialTheme.colorScheme.onSurface),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -321,7 +323,7 @@ private fun TableCard(habits: List<HabitEntity>, days: List<LocalDate>, completi
                 days.forEach { day ->
                     Column(modifier = Modifier.weight(0.55f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(day.format(tableDayFmt).take(2), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(day.dayOfMonth.toString(), style = MaterialTheme.typography.bodyMedium, fontWeight = if (day == today) FontWeight.Bold else FontWeight.Normal)
+                        Text(day.dayOfMonth.toString(), style = MaterialTheme.typography.bodyMedium, fontWeight = if (day == today) FontWeight.Bold else FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -348,7 +350,7 @@ private fun TableCard(habits: List<HabitEntity>, days: List<LocalDate>, completi
                             }
                             Spacer(modifier = Modifier.width(9.dp))
                             Column {
-                                Text(habit.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(habit.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (habit.isBad()) Text("Bad habit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -384,13 +386,13 @@ private fun WideCard(habit: HabitEntity, completed: Set<LocalDate>, skipped: Set
     Card(
         shape = RoundedCornerShape(14.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f), contentColor = MaterialTheme.colorScheme.onSurface),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    modifier = Modifier.size(54.dp).clip(RoundedCornerShape(16.dp))
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
                         .background(Color(habit.color))
                         .clickable { onOpen() },
                     contentAlignment = Alignment.Center
@@ -401,7 +403,7 @@ private fun WideCard(habit: HabitEntity, completed: Set<LocalDate>, skipped: Set
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f).clickable { onOpen() }) {
-                    Text(habit.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(habit.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         when {
                             habit.paused -> "Paused"
@@ -414,7 +416,7 @@ private fun WideCard(habit: HabitEntity, completed: Set<LocalDate>, skipped: Set
                     )
                 }
                 Box(
-                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
                         .background(if (doneToday) Color(habit.color) else MaterialTheme.colorScheme.surfaceVariant)
                         .then(if (!doneToday) Modifier.border(1.5.dp, Color(habit.color).copy(alpha = 0.6f), RoundedCornerShape(14.dp)) else Modifier)
                         .clickable { onDayTap(today) }
@@ -455,14 +457,14 @@ private fun ViewModeSwitcher(mode: HomeViewMode, onChange: (HomeViewMode) -> Uni
     Card(
         shape = RoundedCornerShape(50),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), contentColor = MaterialTheme.colorScheme.onSurface),
         elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
     ) {
-        Row(modifier = Modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.width(188.dp).height(48.dp).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             HomeViewMode.entries.forEach { m ->
                 val selected = mode == m
                 Box(
-                    modifier = Modifier.size(54.dp).clip(CircleShape)
+                    modifier = Modifier.weight(1f).height(38.dp).clip(CircleShape)
                         .background(if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f) else Color.Transparent)
                         .clickable { onChange(m) }
                         .semantics {
@@ -491,7 +493,7 @@ private fun ViewModeGlyph(m: HomeViewMode, selected: Boolean) {
             }
         }
         HomeViewMode.TABLE -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("\u2713", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c)
+            Text("\u2713", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 repeat(3) { Box(modifier = Modifier.width(18.dp).height(2.5.dp).clip(RoundedCornerShape(50)).background(c)) }
             }

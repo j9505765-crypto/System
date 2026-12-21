@@ -67,14 +67,14 @@ fun CalendarScreen(
 
     Column(modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         onBack?.let { back -> TextButton(onClick = back) { Text("\u2190  Back to habits") } }
-        Text("Calendar", style = MaterialTheme.typography.headlineSmall)
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Calendar", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { month = month.minusYears(1) }) { Text("« Year") }
             TextButton(onClick = { month = month.minusMonths(1) }) { Text("‹ Month") }
-            Text(month.format(monthFormatter), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             TextButton(onClick = { month = month.plusMonths(1) }, enabled = month < YearMonth.now(), colors = readableDisabledTextButtonColors()) { Text("Month ›") }
             TextButton(onClick = { month = month.plusYears(1) }, enabled = month.year < today.year, colors = readableDisabledTextButtonColors()) { Text("Year »") }
         }
+        Text(month.format(monthFormatter), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, modifier = Modifier.fillMaxWidth())
         Row(modifier = Modifier.fillMaxWidth()) {
             listOf("M", "T", "W", "T", "F", "S", "S").forEach { Text(it, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
@@ -84,7 +84,7 @@ fun CalendarScreen(
         val cells = leading + daysInMonth
         val rows = (cells + 6) / 7
         for (r in 0 until rows) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (c in 0 until 7) {
                     val idx = r * 7 + c
                     val dayNum = idx - leading + 1
@@ -109,9 +109,10 @@ fun CalendarScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(dayNum.toString(), style = MaterialTheme.typography.bodySmall, fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal)
-                                if (scheduled.isNotEmpty()) Text("$doneCount/${scheduled.size}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (notes.containsKey(date.toEpochDay())) Text("•", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                                val cellTextColor = if (date.isAfter(today)) MaterialTheme.colorScheme.onSurfaceVariant else textColorForBlended(bg, MaterialTheme.colorScheme.background)
+                                Text(dayNum.toString(), style = MaterialTheme.typography.bodySmall, fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal, color = cellTextColor)
+                                if (scheduled.isNotEmpty()) Text("$doneCount/${scheduled.size}", fontSize = 10.sp, color = cellTextColor)
+                                if (notes.containsKey(date.toEpochDay())) Text("•", fontSize = 10.sp, color = if (date.isAfter(today)) MaterialTheme.colorScheme.primary else cellTextColor)
                             }
                         }
                     } else {
@@ -122,9 +123,9 @@ fun CalendarScreen(
         }
         Text("Green = all done · Amber = some done · Tap any date to view and correct it. • = note saved.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-        Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+        Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(selected.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(selected.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 if (selected.isAfter(today)) Text("Future date — habits can't be marked yet. Notes can still be saved.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val dayHabits = active.filter { isScheduledOn(it, selected) || doneByHabitDay.containsKey(it.id to selected.toEpochDay()) }
                 if (dayHabits.isEmpty()) {
@@ -138,7 +139,7 @@ fun CalendarScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             HabitIconTile(habit.icon, habit.color, size = 36.dp)
                             Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
-                                Text(habit.name, style = MaterialTheme.typography.titleSmall)
+                                Text(habit.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                                 Text(when { skipped -> "Skipped"; done && habit.isQuantified() -> "${formatValue(row.value)}${if (habit.unit.isNotBlank()) " " + habit.unit else ""}"; done -> "Done"; else -> trackSummary(habit) },
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }

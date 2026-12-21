@@ -93,6 +93,11 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
     private val _pointsFeedback = MutableStateFlow<PointsFeedback?>(null)
     val pointsFeedback: kotlinx.coroutines.flow.StateFlow<PointsFeedback?> = _pointsFeedback
 
+    private val _appReady = MutableStateFlow(false)
+    val appReady: StateFlow<Boolean> = _appReady
+    private val _showOnboarding = MutableStateFlow(false)
+    val showOnboarding: StateFlow<Boolean> = _showOnboarding
+
     private fun reportScoringOutcome(delta: Long) {
         if (delta != 0L) {
             _pointsFeedback.value = PointsFeedback(delta, false, System.currentTimeMillis())
@@ -130,7 +135,9 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
 
     init {
         viewModelScope.launch {
-            repo.seedIfNeeded()
+            val seedResult = repo.seedIfNeeded()
+            _showOnboarding.value = repo.resolveOnboardingAfterSeed(seedResult)
+            _appReady.value = true
             repo.processPendingScoring()
             BalanceChargeScheduler.enqueuePeriodic(app.applicationContext)
             // v3.2.0: LevelUp is local-only. Drop legacy cloud-sync preference keys
@@ -416,6 +423,26 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
         }
     }
 
+    fun loadSampleData() {
+        viewModelScope.launch {
+            try {
+                repo.loadSampleData()
+                val enabled = repo.prefs.current().notificationsEnabled
+                repo.habitsFlow.first().forEach { habit ->
+                    ReminderScheduler.schedule(app.applicationContext, habit, enabled)
+                }
+                WidgetUpdater.updateAllAsync(app.applicationContext)
+            } catch (e: Exception) {
+                reportScoringFailure()
+            }
+        }
+    }
+
+    fun markOnboardingSeen() {
+        _showOnboarding.value = false
+        viewModelScope.launch { repo.prefs.markOnboardingSeen() }
+    }
+
     fun setTheme(mode: ThemeMode) { viewModelScope.launch { repo.prefs.setThemeMode(mode) } }
     fun setAccent(color: Int) { viewModelScope.launch { repo.prefs.setAccentColor(color) } }
     fun setDensity(density: CardDensity) { viewModelScope.launch { repo.prefs.setCardDensity(density) } }
@@ -490,6 +517,11 @@ enum class MainTab(val label: String, val glyph: String) {
     SETTINGS("Settings", "\u2699")
 }
 
+/** v3.5.2: there is no standalone Balance screen or bottom bar. A saved/restored
+ * BALANCE tab (from older installs) redirects to Settings, whose Balance tab
+ * holds the inline Balance & corrections content. Other tabs are unchanged. */
+fun MainTab.redirectedTab(): MainTab = if (this == MainTab.BALANCE) MainTab.SETTINGS else this
+
 /** One static ambient glow layer behind the whole app (no per-item backdrop
  * blur, so scrolling stays cheap). Translucent card surfaces + thin outline
  * borders over this layer produce the glass effect. */
@@ -538,7 +570,7 @@ private fun GlassBackground() {
  * of the shared header, above every main screen. It is bound to the same
  * transaction-sum Balance as Settings/Balance (never hardcoded), so it updates
  * immediately when points are earned or deducted and is correct after restart.
- * Tapping it (from the main tabs) opens the full Balance screen.
+ * Tapping it opens Settings > Balance tab (v3.5.2: no standalone Balance screen).
  */
 @Composable
 fun BalanceHeaderPill(balance: Long, onClick: (() -> Unit)?, compact: Boolean = false) {
@@ -583,51 +615,6 @@ fun BalanceHeaderPill(balance: Long, onClick: (() -> Unit)?, compact: Boolean = 
 }
 
 
-/** v3.5.1 fixed bottom navigation (user-approved): 64dp bar, 21dp icons,
- * 10sp labels, always visible on the main destinations. Hidden on the
- * push screens (habit form, habit detail) so their own save/back bars
- * and the keyboard are never covered. */
-@Composable
-fun LevelUpBottomBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val items = listOf(MainTab.DASHBOARD, MainTab.STATISTICS, MainTab.CALENDAR, MainTab.BALANCE, MainTab.SETTINGS)
-    Box(
-        modifier = Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp)
-            .background(scheme.surface.copy(alpha = 0.96f))
-    ) {
-        Box(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(1.dp).background(scheme.outlineVariant))
-        Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            items.forEach { item ->
-                val isSelected = selected == item
-                Column(
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                        .clickable { onSelect(item) }
-                        .semantics { contentDescription = item.label; this.selected = isSelected },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Box(
-                        modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                            .background(if (isSelected) scheme.primaryContainer else Color.Transparent)
-                            .padding(horizontal = 14.dp, vertical = 3.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(item.glyph, fontSize = 21.sp, color = if (isSelected) scheme.onSurface else scheme.onSurfaceVariant)
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        if (item == MainTab.STATISTICS) "Graph" else item.label,
-                        fontSize = 10.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isSelected) scheme.onSurface else scheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-    }
-}
-
 @Composable
 fun SystemAppRoot(vm: SystemViewModel) {
     val habits by vm.habits.collectAsState()
@@ -639,6 +626,8 @@ fun SystemAppRoot(vm: SystemViewModel) {
     val categories by vm.categories.collectAsState()
     val notes by vm.notes.collectAsState()
     val pointsFeedback by vm.pointsFeedback.collectAsState()
+    val appReady by vm.appReady.collectAsState()
+    val showOnboarding by vm.showOnboarding.collectAsState()
     var feedbackVisible by remember { mutableStateOf(false) }
     LaunchedEffect(pointsFeedback?.atMillis) {
         val feedback = pointsFeedback
@@ -683,6 +672,13 @@ fun SystemAppRoot(vm: SystemViewModel) {
     }
     val notesMap = remember(notes) { notes.associate { it.epochDay to it.note } }
     var tab by rememberSaveable { mutableStateOf(MainTab.DASHBOARD) }
+    var settingsStartTab by remember { mutableStateOf(SettingsTab.BALANCE) }
+    LaunchedEffect(tab) {
+        if (tab == MainTab.BALANCE) {
+            settingsStartTab = SettingsTab.BALANCE
+            tab = tab.redirectedTab()
+        }
+    }
     var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
     var formOpen by rememberSaveable { mutableStateOf(false) }
     var formIsEdit by rememberSaveable { mutableStateOf(false) }
@@ -705,13 +701,15 @@ fun SystemAppRoot(vm: SystemViewModel) {
     SystemTheme(themeMode = prefs.themeMode, accentColor = prefs.accentColor) {
         Box(modifier = Modifier.fillMaxSize()) {
             GlassBackground()
-            Scaffold(
-                containerColor = Color.Transparent,
-                bottomBar = {
-                    if (!formOpen && detailId == null) {
-                        LevelUpBottomBar(selected = tab, onSelect = { tab = it })
-                    }
+            if (!appReady) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("LevelUp", color = MaterialTheme.colorScheme.onSurface)
                 }
+            } else if (showOnboarding) {
+                OnboardingScreen(onContinue = { vm.markOnboardingSeen() })
+            } else {
+            Scaffold(
+                containerColor = Color.Transparent
             ) { padding ->
                 Box(modifier = Modifier.fillMaxSize().padding(padding)) {
                   Column(modifier = Modifier.fillMaxSize()) {
@@ -723,7 +721,7 @@ fun SystemAppRoot(vm: SystemViewModel) {
                         ) {
                             BalanceHeaderPill(
                                 balance = balance,
-                                onClick = if (detailId == null) ({ tab = MainTab.BALANCE }) else null
+                                onClick = if (detailId == null) ({ settingsStartTab = SettingsTab.BALANCE; tab = MainTab.SETTINGS }) else null
                             )
                         }
                     }
@@ -827,7 +825,7 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                     onOpenHabit = { detailId = it },
                                     onToggleDay = { id, date, done -> vm.toggleDay(id, date, done) },
                                     balance = balance,
-                                    onOpenBalance = { tab = MainTab.BALANCE },
+                                    onOpenBalance = { settingsStartTab = SettingsTab.BALANCE; tab = MainTab.SETTINGS },
                                     onViewModeChange = { vm.setHomeViewMode(it) }
                                 )
                             }
@@ -856,7 +854,7 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                     },
                                     onMove = { id, dir -> vm.moveHabit(id, dir) },
                                     balance = balance,
-                                    onOpenBalance = { tab = MainTab.BALANCE },
+                                    onOpenBalance = { settingsStartTab = SettingsTab.BALANCE; tab = MainTab.SETTINGS },
                                     occurrencesToday = occurrencesTodayByHabit,
                                     onRecordOccurrence = { vm.recordOccurrence(it) },
                                     onUndoOccurrence = { vm.undoOccurrence(it) },
@@ -879,13 +877,7 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                 onSaveNote = { date, note -> vm.saveNote(date, note) },
                                 onBack = { tab = MainTab.DASHBOARD }
                             )
-                            MainTab.BALANCE -> BalanceScreen(
-                                balance = balance,
-                                transactions = transactions,
-                                balanceSettings = balanceSettings,
-                                onBack = { tab = MainTab.DASHBOARD },
-                                onManualCorrection = { points, description -> vm.addManualCorrection(points, description) }
-                            )
+                            MainTab.BALANCE -> { /* v3.5.2: no standalone Balance; LaunchedEffect redirects to Settings > Balance */ }
                             MainTab.STATISTICS -> ProgressGraphScreen(
                                 habits = habits,
                                 completionsByHabit = completionsByHabit,
@@ -893,7 +885,7 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                 onBack = { tab = MainTab.DASHBOARD },
                                 onOpenHabit = { detailId = it },
                                 balance = balance,
-                                onBalanceClick = { tab = MainTab.BALANCE }
+                                onBalanceClick = { settingsStartTab = SettingsTab.BALANCE; tab = MainTab.SETTINGS }
                             )
                             MainTab.SETTINGS -> SettingsScreen(
                                 prefs = prefs,
@@ -921,7 +913,9 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                 balanceSettings = balanceSettings,
                                 onManualCorrection = { points, description -> vm.addManualCorrection(points, description) },
                                 onBack = { tab = MainTab.DASHBOARD },
-                                onOpenCalendar = { tab = MainTab.CALENDAR }
+                                onOpenCalendar = { tab = MainTab.CALENDAR },
+                                initialTab = settingsStartTab,
+                                onLoadSampleData = { vm.loadSampleData() }
                             )
                         }
                     }
@@ -929,12 +923,13 @@ fun SystemAppRoot(vm: SystemViewModel) {
                 }
                 }
             }
+            }
             val feedback = pointsFeedback
             AnimatedVisibility(
                 visible = feedbackVisible && feedback != null,
                 enter = fadeIn() + slideInVertically { it / 2 },
                 exit = fadeOut(),
-                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 156.dp)
+                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 72.dp)
             ) {
                 val current = feedback
                 if (current != null) {

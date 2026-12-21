@@ -169,17 +169,10 @@ fun ProgressGraphScreen(
     ) {
         Row(modifier = Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "Back" }) {
-                Text("\u2190", fontSize = 24.sp)
+                Text("\u2190", fontSize = 24.sp, color = MaterialTheme.colorScheme.onSurface)
             }
             Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
-                Text("Overall Progress", style = MaterialTheme.typography.titleMedium, maxLines = 2)
-                Text(
-                    "Higher is better. Bad habits show days avoided %.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Text("Overall Progress", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
             }
             BalanceHeaderPill(balance = balance, onClick = onBalanceClick, compact = true)
         }
@@ -208,7 +201,7 @@ fun ProgressGraphScreen(
             Card(
                 shape = RoundedCornerShape(14.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), contentColor = MaterialTheme.colorScheme.onSurface),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -267,17 +260,17 @@ fun ProgressGraphScreen(
             Card(
                 shape = RoundedCornerShape(14.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), contentColor = MaterialTheme.colorScheme.onSurface),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Lines in this graph", style = MaterialTheme.typography.titleSmall)
+                    Text("Lines in this graph", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                     lines.forEach { line ->
                         Row(
                             modifier = Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .then(if (line.habit != null) Modifier.clickable { onOpenHabit(line.habit.id) } else Modifier)
-                                .padding(vertical = 4.dp),
+                                .padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
@@ -285,19 +278,7 @@ fun ProgressGraphScreen(
                                     .clip(RoundedCornerShape(50)).background(if (line.isOverall) onSurface else line.color)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(line.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    when {
-                                        line.isOverall -> "Everything combined"
-                                        line.isBad -> "Bad habit \u00B7 % avoided"
-                                        else -> "Good habit \u00B7 % done"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            Text(line.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             if (!line.isOverall) {
                                 Box(
                                     modifier = Modifier.clip(RoundedCornerShape(50))
@@ -313,6 +294,7 @@ fun ProgressGraphScreen(
                                 (line.latestPct?.toString() ?: "\u2013") + "%",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1, softWrap = false
                             )
                             if (!line.isOverall) {
@@ -325,17 +307,6 @@ fun ProgressGraphScreen(
                             }
                         }
                     }
-                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)))
-                    Text("How to read it", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "\u2022 Each coloured line is one habit, in the colour you picked for it when creating or editing it.\n" +
-                            "\u2022 The thick line is Overall \u2014 all your habits combined.\n" +
-                            "\u2022 Line height is the % of the last 14 scheduled days done. For bad habits it is the % avoided, so up is good there too.\n" +
-                            "\u2022 A rising line means you are doing that habit more regularly (or avoiding the bad one more). A falling line means it is slipping.\n" +
-                            "\u2022 The % at the right is that line's latest value. Tap any habit line above to open that habit.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         }

@@ -286,6 +286,8 @@ object Backup {
                 defaultSorting = runCatching { DefaultSorting.valueOf(pObj.optString("defaultSorting", "MANUAL")) }.getOrDefault(DefaultSorting.MANUAL),
                 notificationsEnabled = pObj.optBoolean("notificationsEnabled", true),
                 seeded = true,
+                sampleDataLoaded = true,
+                onboardingSeen = true,
                 dashboardLayout = runCatching { DashboardLayout.valueOf(pObj.optString("dashboardLayout", "CLASSIC")) }.getOrDefault(DashboardLayout.CLASSIC),
                 dashboardOrder = pObj.optString("dashboardOrder", "today,balance,progress"),
                 showTodayCard = pObj.optBoolean("showTodayCard", true),

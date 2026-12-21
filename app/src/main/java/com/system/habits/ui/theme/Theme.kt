@@ -2,12 +2,14 @@ package com.system.habits.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -111,5 +113,11 @@ fun SystemTheme(
         medium = RoundedCornerShape(14.dp),
         large = RoundedCornerShape(14.dp)
     )
-    MaterialTheme(colorScheme = colorScheme, typography = typography, shapes = shapes, content = content)
+    // v3.5.2 root-cause fix: typography styles carry no colour, and v3.5.1 had
+    // no LocalContentColor provider, so text inside translucent Cards/Boxes on
+    // the dark glass background inherited Material's black default. Provide the
+    // scheme onSurface explicitly for the whole tree (all four themes).
+    MaterialTheme(colorScheme = colorScheme, typography = typography, shapes = shapes) {
+        CompositionLocalProvider(LocalContentColor provides colorScheme.onSurface, content = content)
+    }
 }

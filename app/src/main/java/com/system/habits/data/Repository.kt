@@ -13,6 +13,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 
+enum class SeedResult { FRESH_SEEDED, EXISTING_DATA, EMPTY }
+
 class HabitRepository(
     private val database: AppDatabase,
     val prefs: PrefsRepository
@@ -51,89 +53,129 @@ class HabitRepository(
         lock.withLock { database.withTransaction { ensureSettingsLocked() } }
     }
 
-    suspend fun seedIfNeeded() {
-        lock.withLock {
-            database.withTransaction {
-                ensureSettingsLocked()
-                if (!prefs.current().seeded && habitDao.count() == 0) {
-                    val todayDate = today()
-                    val zone = ZoneId.systemDefault()
-                    fun daysAgo(days: Long): Long = todayDate.minusDays(days).atTime(8, 0).atZone(zone).toInstant().toEpochMilli()
-                    val seeds = listOf(
-                        SeedDef("Meditate", "10 minutes of mindfulness", "◎", HABIT_COLORS[0], ScheduleType.DAILY.name, 0, 1, 1, true, 450, 90, 75, 11, 50, 20),
-                        SeedDef("Wake up early", "Up by 6:00 AM", "☀", HABIT_COLORS[1], ScheduleType.DAILY.name, 0, 1, 1, true, 360, 60, 80, 23, 30, 10),
-                        SeedDef("Run", "Easy morning run", "▲", HABIT_COLORS[3], ScheduleType.WEEKLY.name, 0, 3, 1, false, 450, 45, 55, 37, 50, 20),
-                        SeedDef("Read books", "20 pages before bed", "✎", HABIT_COLORS[6], ScheduleType.DAILY.name, 0, 1, 1, false, 450, 30, 85, 53, 40, 10),
-                        SeedDef("Practice guitar", "Scales and one song", "♥", HABIT_COLORS[8], ScheduleType.WEEKDAYS.name, 1 or 4 or 16, 3, 1, false, 450, 50, 70, 71, 50, 15)
-                    )
-                    seeds.forEachIndexed { index, seed ->
-                        val habit = HabitEntity(
-                            name = seed.name,
-                            description = seed.description,
-                            icon = seed.icon,
-                            color = seed.color,
-                            scheduleType = seed.scheduleType,
-                            weekdaysMask = seed.weekdaysMask,
-                            weeklyTarget = seed.weeklyTarget,
-                            customIntervalDays = seed.customIntervalDays,
-                            reminderEnabled = seed.reminderEnabled,
-                            reminderMinutes = seed.reminderMinutes,
-                            sortOrder = index,
-                            createdAt = daysAgo(seed.ageDays),
-                            habitType = HabitType.GOOD.name,
-                            rewardPoints = seed.reward,
-                            missedPenalty = seed.missed,
-                            // Scoring starts today: seeded past misses are never charged retroactively.
-                            scoringStartEpochDay = todayDate.toEpochDay()
-                        )
-                        val id = habitDao.upsert(habit)
-                        val created = todayDate.minusDays(seed.ageDays)
-                        var day = created
-                        while (!day.isAfter(todayDate)) {
-                            if (isScheduledForSeed(seed, day)) {
-                                val pseudo = (((day.toEpochDay() * 31) + seed.salt * 101) % 100 + 100) % 100
-                                if (pseudo < seed.threshold) {
-                                    completionDao.insert(
-                                        CompletionEntity(
-                                            habitId = id,
-                                            epochDay = day.toEpochDay(),
-                                            completedAt = day.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
-                                        )
-                                    )
-                                }
-                            }
-                            day = day.plusDays(1)
-                        }
-                    }
-                }
-                prefs.markSeeded()
+    /**
+     * First-launch seeding (v3.5.2). Fresh installs (never seeded, no habits,
+     * sample not loaded) get through-engine demo data. Upgraded installs with
+     * real habits are NEVER seeded or overwritten. An empty but already-seeded
+     * database (after Reset App) stays empty — no auto-reseed.
+     */
+    suspend fun seedIfNeeded(): SeedResult {
+        ensureInitialized()
+        val cur = prefs.current()
+        val count = habitDao.count()
+        if (!cur.seeded && count == 0 && !cur.sampleDataLoaded) {
+            loadSampleDataInternal()
+            prefs.markSeeded()
+            prefs.markSampleDataLoaded()
+            return SeedResult.FRESH_SEEDED
+        }
+        if (count > 0) {
+            if (!cur.seeded) prefs.markSeeded()
+            return SeedResult.EXISTING_DATA
+        }
+        if (!cur.seeded) prefs.markSeeded()
+        return SeedResult.EMPTY
+    }
+
+    /** One-time Settings action. Idempotent: the persisted flag plus
+     * skip-any-existing-name makes repeat taps/restarts/upgrades safe. */
+    suspend fun loadSampleData(): Boolean {
+        if (prefs.current().sampleDataLoaded) return false
+        val added = loadSampleDataInternal()
+        prefs.markSampleDataLoaded()
+        prefs.markSeeded()
+        return added
+    }
+
+    /** Onboarding gate: fresh installs and an empty post-Reset app show it;
+     * upgraded installs with data are silently marked seen and never see it. */
+    suspend fun resolveOnboardingAfterSeed(result: SeedResult): Boolean {
+        if (prefs.current().onboardingSeen) return false
+        return when (result) {
+            SeedResult.FRESH_SEEDED, SeedResult.EMPTY -> true
+            SeedResult.EXISTING_DATA -> {
+                prefs.markOnboardingSeen()
+                false
             }
         }
     }
 
-    private data class SeedDef(
+    private data class DemoDef(
         val name: String, val description: String, val icon: String, val color: Int,
-        val scheduleType: String, val weekdaysMask: Int, val weeklyTarget: Int,
-        val customIntervalDays: Int, val reminderEnabled: Boolean, val reminderMinutes: Int,
+        val isBad: Boolean, val reminderEnabled: Boolean, val reminderMinutes: Int,
         val ageDays: Long, val threshold: Long, val salt: Long,
-        val reward: Long, val missed: Long
+        val reward: Long, val missed: Long, val avoidanceReward: Long, val occurrencePenalty: Long,
+        val doneToday: Boolean, val sugarOccurrenceOffsets: Set<Long> = emptySet()
     )
 
-    private fun isScheduledForSeed(seed: SeedDef, day: LocalDate): Boolean = when (seed.scheduleType) {
-        ScheduleType.DAILY.name -> true
-        ScheduleType.WEEKLY.name -> true
-        ScheduleType.WEEKDAYS.name -> (seed.weekdaysMask and bitFor(day)) != 0
-        else -> true
-    }
-
-    private fun bitFor(day: LocalDate): Int = when (day.dayOfWeek) {
-        java.time.DayOfWeek.MONDAY -> 1
-        java.time.DayOfWeek.TUESDAY -> 2
-        java.time.DayOfWeek.WEDNESDAY -> 4
-        java.time.DayOfWeek.THURSDAY -> 8
-        java.time.DayOfWeek.FRIDAY -> 16
-        java.time.DayOfWeek.SATURDAY -> 32
-        java.time.DayOfWeek.SUNDAY -> 64
+    private suspend fun loadSampleDataInternal(): Boolean {
+        val todayDate = today()
+        val zone = ZoneId.systemDefault()
+        val existingNames = habitDao.listAll().map { it.name.trim().lowercase() }.toSet()
+        val demos = listOf(
+            DemoDef("Gym", "Workout session", "⚡", 0xFF2196F3.toInt(), false, true, 420, 44, 80, 11, 50, 20, 0, 0, true),
+            DemoDef("Study", "Focused study session", "✎", 0xFF00B4AD.toInt(), false, false, 450, 44, 72, 53, 40, 15, 0, 0, true),
+            DemoDef("Sleep", "In bed by your set time", "☾", 0xFF9C27B0.toInt(), false, false, 450, 44, 82, 29, 30, 10, 0, 0, true),
+            DemoDef("Reading", "Read for a while", "★", 0xFFFF9800.toInt(), false, false, 450, 13, 65, 71, 40, 10, 0, 0, false),
+            DemoDef("Sugar", "No sugary snacks or drinks", "●", 0xFFF44336.toInt(), true, false, 450, 44, 88, 97, 0, 0, 30, 20, true, setOf(24, 12, 5))
+        )
+        var anyAdded = false
+        val newIds = mutableListOf<Long>()
+        for (demo in demos) {
+            if (demo.name.lowercase() in existingNames) continue
+            val start = todayDate.minusDays(demo.ageDays)
+            val createdAt = start.atTime(8, 0).atZone(zone).toInstant().toEpochMilli()
+            val habit = HabitEntity(
+                name = demo.name,
+                description = demo.description,
+                icon = demo.icon,
+                color = demo.color,
+                scheduleType = ScheduleType.DAILY.name,
+                weekdaysMask = 0,
+                weeklyTarget = 1,
+                customIntervalDays = 1,
+                reminderEnabled = demo.reminderEnabled,
+                reminderMinutes = demo.reminderMinutes,
+                sortOrder = 0,
+                createdAt = createdAt,
+                habitType = if (demo.isBad) HabitType.BAD.name else HabitType.GOOD.name,
+                trackType = if (demo.isBad) TrackType.QUIT.name else TrackType.YES_NO.name,
+                rewardPoints = demo.reward,
+                missedPenalty = demo.missed,
+                avoidanceReward = demo.avoidanceReward,
+                occurrencePenalty = demo.occurrencePenalty,
+                penaltyFrequency = PenaltyFrequency.PER_OCCURRENCE.name,
+                scoringStartEpochDay = start.toEpochDay()
+            )
+            val id = addHabit(habit)
+            newIds.add(id)
+            anyAdded = true
+            var day = start
+            while (!day.isAfter(todayDate)) {
+                val offsetAgo = todayDate.toEpochDay() - day.toEpochDay()
+                val ts = day.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+                val pseudo = (((day.toEpochDay() * 31) + demo.salt * 101) % 100 + 100) % 100
+                if (demo.isBad && offsetAgo in demo.sugarOccurrenceOffsets) {
+                    recordOccurrence(id, day, ts)
+                } else {
+                    val done = if (day == todayDate) demo.doneToday else pseudo < demo.threshold
+                    if (done) {
+                        setCompleted(id, day, true, processAfter = false, nowOverride = ts)
+                    }
+                }
+                day = day.plusDays(1)
+            }
+        }
+        if (newIds.isNotEmpty()) {
+            lock.withLock {
+                database.withTransaction {
+                    val now = System.currentTimeMillis()
+                    processGoodMissedLocked(todayDate, now, newIds.toSet())
+                    processAutoChargesLocked(now)
+                }
+            }
+        }
+        return anyAdded
     }
 
     suspend fun addHabit(habit: HabitEntity): Long = lock.withLock {
@@ -273,9 +315,9 @@ class HabitRepository(
         lock.withLock { database.withTransaction { processGoodMissedLocked(todayDate, System.currentTimeMillis()) } }
     }
 
-    private suspend fun processGoodMissedLocked(todayDate: LocalDate, nowMillis: Long) {
+    private suspend fun processGoodMissedLocked(todayDate: LocalDate, nowMillis: Long, onlyHabitIds: Set<Long>? = null) {
         val grace = prefs.current().graceDays
-        val habits = habitDao.listAll().filter { it.isGood() && !it.archived && !it.paused }
+        val habits = habitDao.listAll().filter { it.isGood() && !it.archived && !it.paused && (onlyHabitIds == null || it.id in onlyHabitIds) }
         for (habit in habits) {
             val rows = completionDao.listForHabit(habit.id)
             val skippedDays = rows.filter { it.isSkipped() }.map { it.epochDay }.toSet()
@@ -336,17 +378,16 @@ class HabitRepository(
      * the whole operation persisted. Undo appends a reversal transaction for
      * the exact amount originally credited; history is never edited or deleted.
      */
-    suspend fun setCompleted(habitId: Long, date: LocalDate, completed: Boolean): Long = lock.withLock {
+    suspend fun setCompleted(habitId: Long, date: LocalDate, completed: Boolean, processAfter: Boolean = true, nowOverride: Long? = null): Long = lock.withLock {
         database.withTransaction {
-            val now = System.currentTimeMillis()
+            val now = nowOverride ?: System.currentTimeMillis()
             ensureSettingsLocked()
             val habit = habitDao.byId(habitId) ?: return@withTransaction 0L
             if (habit.isQuantified()) {
                 val existing = completionDao.onDay(habitId, date.toEpochDay())
                 val target = if (completed) habit.targetValue else 0.0
                 val delta = setValueLocked(habit, date, target, existing, now)
-                processGoodMissedLocked(today(), now)
-                processAutoChargesLocked(now)
+                if (processAfter) { processGoodMissedLocked(today(), now); processAutoChargesLocked(now) }
                 return@withTransaction delta
             }
             var actionDelta = 0L
@@ -410,8 +451,7 @@ class HabitRepository(
             } else {
                 actionDelta += undoCompletionLocked(habit, date, now)
             }
-            processGoodMissedLocked(today(), now)
-            processAutoChargesLocked(now)
+            if (processAfter) { processGoodMissedLocked(today(), now); processAutoChargesLocked(now) }
             actionDelta
         }
     }

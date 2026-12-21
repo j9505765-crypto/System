@@ -200,7 +200,7 @@ fun OverviewScreen(
                         val fraction = if (target <= 0) 0f else (doneCount.toFloat() / target.toFloat()).coerceIn(0f, 1f)
                         Card(
                             shape = MaterialTheme.shapes.medium,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface),
                             modifier = Modifier.fillMaxWidth().clickable { onOpen(habit.id) }
                         ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

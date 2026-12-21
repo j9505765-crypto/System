@@ -336,7 +336,7 @@ private fun HabitCard(
             .clickable { onOpen() },
         shape = MaterialTheme.shapes.large,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface)
     ) {
         Column(modifier = Modifier.padding(padding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

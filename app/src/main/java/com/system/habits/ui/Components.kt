@@ -44,6 +44,19 @@ fun textColorFor(argb: Int): Color {
 // v3.4.1: disabled controls stay clearly distinguishable (muted variant colours)
 // but remain readable on dark glass instead of Material's near-invisible defaults.
 @Composable
+/// Contrast-safe text colour for a translucent fill [bg] drawn over [base]:
+/// blends the fill over the base, then picks near-black or white by luminance.
+/// Used for calendar day numbers/fractions on green/amber/selected fills.
+fun textColorForBlended(bg: Color, base: Color): Color {
+    val a = bg.alpha.coerceIn(0f, 1f)
+    val r = bg.red * a + base.red * (1f - a)
+    val g = bg.green * a + base.green * (1f - a)
+    val b = bg.blue * a + base.blue * (1f - a)
+    val luminance = 0.299 * r + 0.587 * g + 0.114 * b
+    return if (luminance > 0.55) Color(0xFF121212) else Color.White
+}
+
+@Composable
 fun readableDisabledButtonColors() = ButtonDefaults.buttonColors(
     disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
     disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -150,7 +163,7 @@ fun EmptyState(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(glyph, fontSize = 34.sp, color = MaterialTheme.colorScheme.primary)
-        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
         Text(
             message,
             style = MaterialTheme.typography.bodyMedium,
@@ -168,7 +181,7 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier) {
     Text(
         text = title,
         style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier
     )
 }

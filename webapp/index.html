@@ -24,10 +24,10 @@ body{background:var(--bg);min-height:100vh}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 input,select,textarea{font:inherit;color:var(--text)}
 a{color:#93c5fd}
-#app{max-width:460px;margin:0 auto;padding:8px 16px 168px;min-height:100vh}
-.topbar{display:flex;align-items:center;gap:10px;min-height:56px}
+#app{max-width:460px;margin:0 auto;padding:8px 16px 96px;min-height:100vh}
+.topbar{display:flex;align-items:center;gap:10px;min-height:48px}
 .topbar .sp{flex:1}
-.iconbtn{width:44px;height:44px;min-width:44px;border-radius:999px;background:var(--card2);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center;font-size:20px;line-height:1}
+.iconbtn{width:48px;height:48px;min-width:48px;border-radius:999px;background:var(--card2);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center;font-size:20px;line-height:1}
 .iconbtn:active{transform:scale(.96)}
 .iconbtn.plus{background:#8B7CFF;border-color:transparent;color:#fff;font-size:24px;font-weight:600}
 .balancepill{display:inline-flex;align-items:center;gap:7px;background:var(--card2);border:1.5px solid #8B7CFF;border-radius:999px;padding:7px 12px;font-weight:600;font-size:15px;white-space:nowrap}
@@ -55,19 +55,13 @@ h1.title{font-size:20px;margin:0;font-weight:600}
 .cell.today{outline:2px solid #fff;outline-offset:-1px}
 body.light .cell.today{outline-color:#0f172a}
 .cell:active{transform:scale(.92)}
-.fswitch{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));display:flex;gap:4px;background:#222733;border:1px solid var(--border);border-radius:999px;padding:6px;box-shadow:var(--shadow);z-index:40}
+.fswitch{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:4px;background:#222733;border:1px solid var(--border);border-radius:999px;padding:5px;box-shadow:var(--shadow);z-index:40;width:188px;box-sizing:border-box}
 body.light .fswitch{background:rgba(255,255,255,.92)}
-.fswitch button{width:58px;height:52px;border-radius:999px;font-size:21px;color:var(--muted);display:flex;align-items:center;justify-content:center}
+.fswitch button{flex:1;height:38px;border-radius:999px;font-size:17px;color:var(--muted);display:flex;align-items:center;justify-content:center;padding:0}
 .fswitch button.sel{background:#8B7CFF;color:#fff}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:152px;background:#141b2e;color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:10px 14px;font-size:13px;font-weight:600;z-index:50;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .18s;max-width:92vw;text-align:center}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;background:#141b2e;color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:10px 14px;font-size:13px;font-weight:600;z-index:50;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .18s;max-width:92vw;text-align:center}
 body.light .toast{background:#0f172a}
 .toast.show{opacity:1}
-.bnav{position:fixed;left:0;right:0;bottom:0;height:calc(64px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:rgba(27,31,39,.96);border-top:1px solid var(--border);display:flex;z-index:45}
-.bnav button{flex:1;background:none;border:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--muted);font-size:10px;font-weight:500;min-height:48px;cursor:pointer;font-family:inherit}
-.bnav button .ic{font-size:21px;line-height:1;padding:3px 14px;border-radius:999px}
-.bnav button.sel{color:var(--text);font-weight:600}
-.bnav button.sel .ic{background:var(--card2)}
-body.light .bnav{background:rgba(255,255,255,.96)}
 .seg{display:flex;background:var(--card2);border:1px solid var(--border);border-radius:999px;padding:4px;gap:4px}
 body.light .seg{background:#E8EDF5}
 .seg button{flex:1;border-radius:999px;min-height:42px;padding:8px;font-size:13px;font-weight:500;color:var(--muted)}
@@ -131,7 +125,7 @@ table.tbl{width:100%;border-collapse:separate;border-spacing:4px}
 .mcell.today{outline:2px solid #fff}
 body.light .mcell.today{outline-color:#0f172a}
 .mcell.blank{background:none}
-.legendrow{width:100%;display:flex;align-items:center;gap:10px;text-align:left;padding:10px 4px;font-size:13px}
+.legendrow{width:100%;display:flex;align-items:center;gap:10px;text-align:left;padding:6px 4px;font-size:13px}
 .legendrow+.legendrow{border-top:1px solid var(--border)}
 .swatch{width:26px;height:5px;border-radius:99px;min-width:26px}
 .txrow{display:flex;gap:10px;align-items:flex-start;padding:12px}
@@ -156,6 +150,11 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
 .footer-note{text-align:center;color:var(--muted2);font-size:12.5px;margin-top:20px;line-height:1.5}
 .calwrap{padding:6px 2px}
 .dayhead{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:11.5px;color:var(--muted);font-weight:750;margin-bottom:6px}
+.stabrow{display:flex;gap:8px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none}
+.stab{flex:0 0 auto;min-height:48px;border-radius:999px;border:1px solid var(--border);background:var(--card2);color:var(--muted);padding:10px 16px;font-weight:600;font-size:13px}
+.stab.sel{background:#8B7CFF;color:#fff;border-color:transparent}
+.obrow{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:10px 12px;margin-top:10px;min-height:68px;box-sizing:border-box;text-align:left}
+.obtile{width:40px;height:40px;min-width:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800}
 </style>
 </head>
 <body>
@@ -199,35 +198,48 @@ function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 
 /* ---- state ---- */
 function freshState(seeded){
- return {version:1,seeded:!!seeded,habits:[],completions:{},events:[],transactions:[],categories:[{id:1,name:"General",hex:"#2196F3"}],
+ return {version:1,seeded:!!seeded,sampleDataLoaded:false,onboardingSeen:false,habits:[],completions:{},events:[],transactions:[],categories:[{id:1,name:"General",hex:"#2196F3"}],
   settings:{chargeAmount:25,intervalMillis:86400000,lastProcessedTimestamp:0,nextChargeTimestamp:0,processingStartEpochDay:0,homeMode:"wide",sortMode:"manual",darkMode:true,graceDays:0},
   nextHabitId:1,nextEventId:1,nextTxId:1,nextCategoryId:2};
 }
-function seedState(){
- const s=freshState(true);const t=todayEpoch();const now=Date.now();
- function mk(name,icon,color,sched,mask,weekly,rem,remMin,age,threshold,salt,reward,missed,sort){
-  const createdEd=t-age;const createdAt=new Date(fromEpoch(createdEd).y,fromEpoch(createdEd).m-1,fromEpoch(createdEd).d,8,0).getTime();
-  const h={id:s.nextHabitId++,name:name,description:"",icon:icon,color:color,scheduleType:sched,weekdaysMask:mask,weeklyTarget:weekly,customIntervalDays:1,monthlyDay:1,
-   reminderEnabled:rem,reminderMinutes:remMin,sortOrder:sort,createdAt:createdAt,scoringStartEpochDay:t,habitType:"GOOD",trackType:"YES_NO",targetValue:1,unit:"",countRule:"TARGET_ONLY",
-   rewardPoints:reward,missedPenalty:missed,avoidanceReward:0,occurrencePenalty:0,penaltyFrequency:"PER_OCCURRENCE",customPenaltyEvery:1,categoryId:1,archived:false,paused:false,startEpochDay:0,endEpochDay:0};
-  s.habits.push(h);
-  for(let ed=createdEd;ed<=t;ed++){
-   const schedOk = sched==="WEEKDAYS" ? (mask & weekdayBit(ed))!==0 : true;
-   if(!schedOk)continue;
-   const pseudo=(((ed*31)+salt*101)%100+100)%100;
-   if(pseudo<threshold){s.completions[h.id+":"+ed]={habitId:h.id,epochDay:ed,status:"DONE",value:0,completedAt:createdAt+3600000};}
+let __freshSeeded=false;
+function loadSampleDataInternal(){
+ const t=todayEpoch();
+ const existing={};state.habits.forEach(function(x){existing[String(x.name||"").trim().toLowerCase()]=1;});
+ const demos=[
+  {name:"Gym",description:"Workout session",icon:"⚡",color:"#2196F3",bad:false,rem:true,remMin:420,age:44,threshold:80,salt:11,reward:50,missed:20,avoid:0,occ:0,doneToday:true,occDays:[]},
+  {name:"Study",description:"Focused study session",icon:"✎",color:"#00B4AD",bad:false,rem:false,remMin:450,age:44,threshold:72,salt:53,reward:40,missed:15,avoid:0,occ:0,doneToday:true,occDays:[]},
+  {name:"Sleep",description:"In bed by your set time",icon:"☾",color:"#9C27B0",bad:false,rem:false,remMin:450,age:44,threshold:82,salt:29,reward:30,missed:10,avoid:0,occ:0,doneToday:true,occDays:[]},
+  {name:"Reading",description:"Read for a while",icon:"★",color:"#FF9800",bad:false,rem:false,remMin:450,age:13,threshold:65,salt:71,reward:40,missed:10,avoid:0,occ:0,doneToday:false,occDays:[]},
+  {name:"Sugar",description:"No sugary snacks or drinks",icon:"●",color:"#F44336",bad:true,rem:false,remMin:450,age:44,threshold:88,salt:97,reward:0,missed:0,avoid:30,occ:20,doneToday:true,occDays:[24,12,5]}
+ ];
+ let added=false;
+ demos.forEach(function(d){
+  if(existing[d.name.toLowerCase()])return;
+  const start=t-d.age;const ci=fromEpoch(start);
+  const createdAt=new Date(ci.y,ci.m-1,ci.d,8,0).getTime();
+  const h={id:state.nextHabitId++,name:d.name,description:d.description,icon:d.icon,color:d.color,scheduleType:"DAILY",weekdaysMask:0,weeklyTarget:1,customIntervalDays:1,monthlyDay:1,reminderEnabled:d.rem,reminderMinutes:d.remMin,sortOrder:state.habits.length,createdAt:createdAt,scoringStartEpochDay:start,habitType:d.bad?"BAD":"GOOD",trackType:d.bad?"QUIT":"YES_NO",targetValue:1,unit:"",countRule:"TARGET_ONLY",rewardPoints:d.reward,missedPenalty:d.missed,avoidanceReward:d.avoid,occurrencePenalty:d.occ,penaltyFrequency:"PER_OCCURRENCE",customPenaltyEvery:1,categoryId:1,archived:false,paused:false,startEpochDay:0,endEpochDay:0};
+  state.habits.push(h);added=true;
+  for(let ed=start;ed<=t;ed++){
+   if(d.bad&&d.occDays.indexOf(t-ed)>=0){recordOccurrence(h.id,ed);continue;}
+   const pseudo=(((ed*31)+d.salt*101)%100+100)%100;
+   const done=ed===t?d.doneToday:pseudo<d.threshold;
+   if(done)setCompleted(h.id,ed,true);
   }
- }
- mk("Gym","⚡","#2196F3","DAILY",0,1,true,420,90,80,11,10,5,0);
- mk("Study","✎","#00B4AD","DAILY",0,1,false,450,90,64,53,10,5,1);
- mk("Run","▲","#FF9800","WEEKLY",0,3,false,450,90,58,37,10,5,2);
- void now;return s;
+ });
+ return added;
 }
+function loadSampleData(){
+ if(state.sampleDataLoaded)return false;
+ const added=loadSampleDataInternal();
+ state.sampleDataLoaded=true;state.seeded=true;processPending();save();render();return added;
+}
+function seedState(){return state;}
 let state;
 function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(state));}catch(e){}}
 function load(){
- try{const raw=localStorage.getItem(LS_KEY);if(raw){const p=JSON.parse(raw);if(p&&p.version===1&&Array.isArray(p.habits))return p;}}catch(e){}
- const s=seedState();state=s;save();return s;
+ try{const raw=localStorage.getItem(LS_KEY);if(raw){const p=JSON.parse(raw);if(p&&p.version===1&&Array.isArray(p.habits)){if(typeof p.sampleDataLoaded!=="boolean")p.sampleDataLoaded=false;if(typeof p.onboardingSeen!=="boolean")p.onboardingSeen=false;return p;}}}catch(e){}
+ state=freshState(true);__freshSeeded=true;loadSampleDataInternal();state.sampleDataLoaded=true;save();return state;
 }
 state=load();
 
@@ -529,6 +541,20 @@ let calMonthEd=epochOf(todayInfo().y,todayInfo().m,1);
 let calSelEd=todayEpoch(), calFrom="home";
 let homeCatFilter=0;
 let deleteArmedId=null, resetArmed=false, catArmedId=null, catColorHex="#2196F3";
+let settingsTabEd="balance";
+let histShowCount=20;
+let showOnboarding=false;
+function bootOnboarding(){
+ if(state.onboardingSeen)return false;
+ if(__freshSeeded||state.habits.length===0)return true;
+ state.onboardingSeen=true;save();return false;
+}
+showOnboarding=bootOnboarding();
+function continueOnboarding(){state.onboardingSeen=true;save();showOnboarding=false;render();}
+function goSettingsTab(t){settingsTabEd=t;go("settings");}
+function setSettingsTab(t){settingsTabEd=t;render();}
+function histShowMore(){histShowCount+=20;render();}
+function setSortMode(m){state.settings.sortMode=m;save();render();}
 if(!state.notes)state.notes={};
 if(!state.settings.homeMode)state.settings.homeMode="wide";
 if(!state.settings.sortMode)state.settings.sortMode="manual";
@@ -545,7 +571,7 @@ function toastDelta(delta,hid,verb){
 }
 function go(s){screen=s;window.scrollTo(0,0);render();}
 function goHome(){detailId=null;go("home");}
-function goSettings(){go("settings");}
+function goSettings(){settingsTabEd="balance";go("settings");}
 function goGraph(){go("graph");}
 function goCalendar(ed,from){
  const x=fromEpoch(ed);calMonthEd=epochOf(x.y,x.m,1);calFrom=from||"home";go("calendar");
@@ -574,7 +600,7 @@ function hexA(hex,alpha){
 }
 function balancePillHTML(){
  const b=balance();
- return '<button class="balancepill'+(b<0?" neg":"")+'" onclick="goSettings()" aria-label="Balance '+fmtInt(b)+' points. Open Settings"><span class="blab">Balance</span><span>'+fmtInt(b)+'</span></button>';
+ return '<button class="balancepill'+(b<0?" neg":"")+'" onclick="goSettingsTab(\'balance\')" aria-label="Balance '+fmtInt(b)+' points. Open Settings Balance"><span class="blab">Balance</span><span>'+fmtInt(b)+'</span></button>';
 }
 function topbarHTML(leftHTML,title,sub){
  return '<div class="topbar">'+leftHTML+'<div style="flex:1;min-width:0">'+(title?'<div class="title" style="font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(title)+'</div>':"")+(sub?'<div class="subtitle">'+esc(sub)+'</div>':"")+'</div>'+balancePillHTML()+'</div>';
@@ -679,6 +705,7 @@ function renderHome(){
  h+='<div class="row2"><button class="monthpill" onclick="goCalendar('+t+',\'home\')" aria-label="Open calendar">'+esc(fmtMonth(t))+' ▾</button><span class="sp"></span>'
   +'<button class="iconbtn" onclick="cycleSort()" aria-label="Change sort order" title="Sort">⇅</button>'
   +'<button class="iconbtn" onclick="goGraph()" aria-label="Open progress graph" title="Graph"><svg width="21" height="21" viewBox="0 0 24 24" fill="none"><polyline points="3,19 8,12 12,15 16,7 21,9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'
+  +'<button class="iconbtn" onclick="goCalendar('+t+',\'home\')" aria-label="Calendar" title="Calendar">▦</button>'
   +'<button class="iconbtn plus" onclick="openNewHabit()" aria-label="Add habit">+</button></div>';
  if(state.categories.length>1){
   h+='<div class="chips"><button class="chip'+(homeCatFilter===0?" sel":"")+'" onclick="homeCatFilter=0;render()">All</button>';
@@ -686,7 +713,7 @@ function renderHome(){
   h+='</div>';
  }
  if(list.length===0){
-  h+='<div class="card empty"><div class="et">No habits yet</div>Tap + to add your first habit, or reset the sample data in Settings.<br><button class="bigbtn" style="max-width:260px" onclick="openNewHabit()">Add Habit</button></div>';
+  h+='<div class="card empty"><div class="et">No habits yet</div>Tap + to add your first habit, or load sample data in Settings > Data & Reset.<br><button class="bigbtn" style="max-width:260px" onclick="openNewHabit()">Add Habit</button></div>';
  }else if(mode==="table"){h+=habitTableHTML(list);}
  else if(mode==="month"){list.forEach(function(hb){h+=habitMonthHTML(hb);});}
  else{list.forEach(function(hb){h+=habitCardWideHTML(hb);});}
@@ -866,16 +893,16 @@ function renderGraph(){
     +'<text x="'+(W-R)+'" y="'+(H-6)+'" text-anchor="end" font-size="11" fill="currentColor" opacity=".65">Today</text>';
  svg+='</svg>';
  hHTML+='<div class="card" style="padding:14px 10px 8px;color:var(--text)">'+svg+'</div>';
- hHTML+='<div class="hint" style="text-align:center;margin-top:10px">Higher is better. Bad habits show days avoided %.</div>';
- hHTML+='<div class="card" style="padding:6px 16px;margin-top:12px">';
- function legendRow(label,color,arr,hid,streakVal){
+ hHTML+='<div class="card" style="padding:6px 16px;margin-top:12px">'; hHTML+='<div class="card" style="padding:6px 16px;margin-top:12px">';
+ function legendRow(label,color,arr,hid,streakVal,isBad){
   let last=null;for(let i=arr.length-1;i>=0;i--){if(arr[i]!==null&&arr[i]!==undefined){last=arr[i];break;}}
-  const inner='<span class="swatch" style="background:'+color+'"></span><span style="font-weight:750;flex:1;min-width:0">'+esc(label)+'</span>'
-   +'<span style="color:var(--muted);font-size:13px">'+(last===null?"—":Math.round(last)+"%")+(streakVal!=null?" · "+streakVal+" day":"")+'</span>';
+  const pill=hid?('<span style="border:1px solid '+color+';border-radius:999px;padding:2px 8px;font-size:10px;font-weight:800;white-space:nowrap">'+(isBad?"BAD":"GOOD")+'</span>'):"";
+  const inner='<span class="swatch" style="background:'+color+'"></span><span style="font-weight:750;flex:1;min-width:0">'+esc(label)+'</span>'+pill
+   +'<span style="color:var(--text);font-size:13px;font-weight:700;white-space:nowrap">'+(last===null?"—":Math.round(last)+"%")+(streakVal!=null?" · streak "+streakVal:"")+'</span>';
   return hid?('<button class="legendrow" onclick="openDetail('+hid+')">'+inner+'</button>'):('<div class="legendrow">'+inner+'</div>');
  }
  hHTML+=legendRow("Overall",state.settings.darkMode?"#ffffff":"#0f172a",overall,null,null);
- habits.forEach(function(x,i){hHTML+=legendRow(x.name,x.color,series[i],x.id,computeStreaks(x).current);});
+ habits.forEach(function(x,i){hHTML+=legendRow(x.name,x.color,series[i],x.id,computeStreaks(x).current,!isGood(x));});
  hHTML+='</div>';
  return hHTML;
 }
@@ -886,31 +913,107 @@ function txLabel(type){
  return m[type]||type;
 }
 function renderSettings(){
- const b=balance();
- let earned=0,deducted=0;
- state.transactions.forEach(function(t){if(t.points>0)earned+=t.points;else deducted+=-t.points;});
  let h=topbarHTML(backBtnHTML("goHome()"),"Settings","");
- const nextAt=state.settings.nextChargeTimestamp;
- const inNeg=b<0;
- h+='<div class="card" style="padding:17px 18px;margin-top:12px">'
-  +'<div style="font-size:12px;font-weight:850;letter-spacing:1.6px;color:var(--muted)">BALANCE</div>'
-  +'<div style="font-size:24px;font-weight:600;margin-top:5px" class="'+(b<0?"negp":"")+'">'+fmtInt(b)+' <span style="font-size:15px;color:var(--muted);font-weight:650">points</span></div>'
-  +'<div class="hsub" style="margin-top:5px">Earned '+fmtInt(earned)+' · Deducted '+fmtInt(deducted)
-  +(inNeg?(" · Next −25 charge "+(nextAt?("in "+countdownText(nextAt-Date.now())):"due soon")):"")+'</div>'
-  +'<button class="setrow" style="padding:14px 0 0;border-top:0" onclick="go(\'manual\')"><span>Manual correction</span><span class="chev">›</span></button>'
-  +'<button class="setrow" style="padding:12px 0 0" onclick="go(\'history\')"><span>Transaction history</span><span class="chev">›</span></button></div>';
- h+='<div class="card" style="margin-top:14px;padding:4px 0">'
-  +'<button class="setrow" onclick="go(\'categories\')"><span>Categories</span><span class="hsub">'+state.categories.length+'</span><span class="chev">›</span></button>'
-  +'<button class="setrow" onclick="go(\'reminders\')"><span>Reminders</span><span class="hsub">'+state.habits.filter(function(x){return x.reminderEnabled;}).length+' on</span><span class="chev">›</span></button>'
-  +'<button class="setrow" onclick="toggleDark()" aria-label="Toggle dark mode"><span>Dark mode</span><span style="margin-left:auto" class="hsub">'+(state.settings.darkMode?"On":"Off")+'</span><span class="switch'+(state.settings.darkMode?" on":"")+'" role="switch" aria-checked="'+state.settings.darkMode+'"></span></button>'
-  +'</div>';
- h+='<div class="card" style="margin-top:14px;padding:4px 0">'
-  +'<button class="setrow" onclick="exportJSON()"><span>Export data (JSON)</span><span class="chev">›</span></button>'
-  +'<label class="setrow" style="cursor:pointer"><span>Import data (JSON)</span><span class="chev">›</span><input type="file" accept=".json,application/json" style="display:none" onchange="importJSON(this)"></label>'
-  +'<button class="setrow" onclick="exportCSV()"><span>Export transactions (CSV)</span><span class="chev">›</span></button>'
-  +'</div>';
- h+='<div class="card" style="margin-top:14px;padding:4px 0;border-color:rgba(239,68,68,.45)"><button class="setrow" onclick="resetArmed=false;go(\'reset\')"><span style="color:#f87171;font-weight:800">Reset App</span><span class="hsub" style="margin-left:auto">Erase all data · asks twice</span><span class="chev">›</span></button></div>';
- h+='<div class="footer-note">Your data stays in this browser only.<br>LevelUp Web matches the Android v3.5.0 screens. Web data is separate from the Android app — use Export/Import JSON to back up or move this web data.</div>';
+ const tabs=[["balance","Balance"],["theme","Theme"],["export","Export data"],["behaviour","Behaviour"],["notifications","Notifications"],["data","Data & Reset"]];
+ h+='<div class="stabrow">';
+ tabs.forEach(function(tb){h+='<button class="stab'+(settingsTabEd===tb[0]?" sel":"")+'" onclick="setSettingsTab(\''+tb[0]+'\')" aria-label="'+tb[1]+'">'+tb[1]+'</button>';});
+ h+='</div>';
+ if(settingsTabEd==="balance")h+=settingsBalanceHTML();
+ else if(settingsTabEd==="theme")h+=settingsThemeHTML();
+ else if(settingsTabEd==="export")h+=settingsExportHTML();
+ else if(settingsTabEd==="behaviour")h+=settingsBehaviourHTML();
+ else if(settingsTabEd==="notifications")h+=settingsNotificationsHTML();
+ else h+=settingsDataHTML();
+ return h;
+}
+function settingsBalanceHTML(){
+ const b=balance();let earned=0,deducted=0,todayNet=0,monthNet=0;const ti=todayInfo();
+ state.transactions.forEach(function(t){if(t.points>0)earned+=t.points;else deducted+=-t.points;if(t.epochDay===ti.epoch)todayNet+=t.points;const fx=fromEpoch(t.epochDay);if(fx.y===ti.y&&fx.m===ti.m)monthNet+=t.points;});
+ function box(label,val){return '<div><div style="font-size:11px;color:var(--muted)">'+label+'</div><div style="font-size:15px;font-weight:700;margin-top:2px">'+val+'</div></div>';}
+ let h='<div class="card" style="padding:14px 16px;margin-top:8px">';
+ h+='<div style="font-size:12px;font-weight:850;letter-spacing:1.6px;color:var(--muted)">BALANCE</div>';
+ h+='<div style="font-size:24px;font-weight:600;margin-top:5px" class="'+(b<0?"negp":"")+'">'+fmtSigned(b)+' <span style="font-size:15px;color:var(--muted);font-weight:650">points</span></div>';
+ h+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">'
+  +box("Total earned",fmtSigned(earned))+box("Total deducted",deducted?("−"+fmtInt(deducted)):"0")
+  +box("Today",fmtSigned(todayNet))+box("This month",fmtSigned(monthNet))+'</div>';
+ const nextAt=state.settings.nextChargeTimestamp;const charge=state.settings.chargeAmount||25;const hrs=Math.round((state.settings.intervalMillis||86400000)/3600000);
+ const negLine=b<0?("Active: −"+fmtInt(charge)+" every "+hrs+"h while below zero."+(nextAt?(" Next in "+countdownText(nextAt-Date.now())):"")):"Inactive while balance is zero or positive.";
+ h+='<div class="hint" style="margin-top:10px">'+esc(negLine)+'</div>';
+ h+='<div style="font-weight:800;font-size:14px;margin-top:16px">Manual correction</div>';
+ h+='<div class="flabel">Points (use − for a deduction)</div><input class="field" id="manualAmount" type="number" step="1" placeholder="e.g. 50 or -20">';
+ h+='<div class="flabel">Description</div><input class="field" id="manualDesc" type="text" placeholder="Manual correction" maxlength="120">';
+ h+='<button class="bigbtn" onclick="applyManual()">Apply correction</button></div>';
+ h+='<div style="font-weight:800;font-size:14px;margin:16px 2px 8px">Transaction history</div>';
+ const list=state.transactions.slice().sort(function(a,b2){return b2.occurredAt-a.occurredAt||b2.id-a.id;});
+ if(list.length===0){h+='<div class="card empty"><div class="et">No transactions yet</div>Completions, penalties and corrections will appear here.</div>';return h;}
+ h+='<div class="card" style="padding:4px 0">';
+ list.slice(0,histShowCount).forEach(function(t){
+  const d=new Date(t.occurredAt);
+  const when=fmtDayShort(t.epochDay)+" · "+d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+  h+='<div class="txrow"><span style="width:38px;height:38px;min-width:38px;border-radius:11px;background:'+(t.points>=0?"rgba(52,211,153,.16)":"rgba(239,68,68,.15)")+';display:flex;align-items:center;justify-content:center;font-weight:900" class="'+(t.points>=0?"pos":"negp")+'">'+(t.points>=0?"+":"−")+'</span>'
+   +'<span style="min-width:0"><span style="display:block;font-weight:700;font-size:14px">'+esc(t.description||txLabel(t.type))+'</span><span style="display:block;color:var(--muted);font-size:12px;margin-top:2px">'+esc(txLabel(t.type))+(t.habitName?" · "+esc(t.habitName):"")+' · '+esc(when)+'</span></span>'
+   +'<span class="txpts '+(t.points>=0?"pos":"negp")+'">'+fmtSigned(t.points)+'</span></div>';
+ });
+ h+='</div>';
+ if(list.length>histShowCount)h+='<button class="btn2" onclick="histShowMore()">Show more ('+Math.min(histShowCount,list.length)+' of '+list.length+')</button>';
+ return h;
+}
+function settingsThemeHTML(){
+ let h='<div class="card" style="margin-top:8px;padding:4px 0">';
+ h+='<button class="setrow" onclick="toggleDark()" aria-label="Toggle dark mode"><span>Dark mode</span><span style="margin-left:auto" class="hsub">'+(state.settings.darkMode?"On":"Off")+'</span><span class="switch'+(state.settings.darkMode?" on":"")+'" role="switch" aria-checked="'+state.settings.darkMode+'"></span></button>';
+ h+='</div>';return h;
+}
+function settingsExportHTML(){
+ let h='<div class="card" style="margin-top:8px;padding:4px 0">';
+ h+='<button class="setrow" onclick="exportJSON()"><span>Export data (JSON)</span><span class="chev">›</span></button>';
+ h+='<label class="setrow" style="cursor:pointer"><span>Import data (JSON)</span><span class="chev">›</span><input type="file" accept=".json,application/json" style="display:none" onchange="importJSON(this)"></label>';
+ h+='<button class="setrow" onclick="exportCSV()"><span>Export transactions (CSV)</span><span class="chev">›</span></button>';
+ h+='</div>';return h;
+}
+function settingsBehaviourHTML(){
+ let h='<div class="card" style="padding:14px 16px;margin-top:8px"><div style="font-weight:800;font-size:14px">Default sorting on Home</div>';
+ const modes=[["manual","Manual order","Your arranged order"],["name","Name","Alphabetical"],["streak","Current streak","Longest streak first"]];
+ modes.forEach(function(m){
+  h+='<button class="setrow" style="padding:12px 0" onclick="setSortMode(\''+m[0]+'\')"><span><span style="display:block;font-weight:600">'+m[1]+'</span><span class="hsub" style="display:block">'+m[2]+'</span></span><span class="radio'+((state.settings.sortMode||"manual")===m[0]?" on":"")+'"></span></button>';
+ });
+ h+='</div>';
+ h+='<div class="card" style="padding:16px;margin-top:12px"><div style="font-weight:800;font-size:14px">Categories</div><div class="flabel" style="margin-top:10px">New category name</div>'
+  +'<input class="field" id="catName" type="text" maxlength="40" placeholder="e.g. Health">'
+  +'<div class="flabel">Colour</div><div class="dots">'
+  +COLORS.slice(0,6).concat(COLORS.slice(8,10)).map(function(c){return '<button class="dot'+(catColorHex===c.hex?" sel":"")+'" style="background:'+c.hex+'" onclick="catColorHex=\''+c.hex+'\';render()" aria-label="'+esc(c.name)+'"></button>';}).join("")
+  +'</div><button class="bigbtn" onclick="addCategory()">Add category</button></div>';
+ h+='<div class="card" style="margin-top:12px;padding:4px 0">';
+ if(state.categories.length===0)h+='<div class="empty">No categories</div>';
+ state.categories.forEach(function(c){
+  const n=state.habits.filter(function(x){return x.categoryId===c.id;}).length;
+  h+='<div class="setrow"><span style="width:16px;height:16px;border-radius:99px;background:'+c.hex+';min-width:16px"></span><span>'+esc(c.name)+'</span><span class="hsub">'+n+' habit'+(n===1?"":"s")+'</span>'
+   +'<button class="smallbtn" style="margin-left:auto;color:#f87171" onclick="deleteCategory('+c.id+')">'+(catArmedId===c.id?"Tap again to delete":"Delete")+'</button></div>';
+ });
+ h+='</div><div class="hint">Deleting a category moves its habits to No category.</div>';
+ return h;
+}
+function settingsNotificationsHTML(){
+ let h='<div class="card" style="padding:16px;margin-top:8px"><div style="font-weight:800;font-size:14px">Habit reminders</div>'
+  +'<div class="hint">'+esc(notifyPermissionText())+'</div>'
+  +'<button class="btn2" onclick="enableNotifications()">Enable browser notifications</button></div>';
+ h+='<div class="card" style="margin-top:12px;padding:4px 0">';
+ const list=state.habits.slice().sort(function(a,b){return a.sortOrder-b.sortOrder;});
+ if(list.length===0)h+='<div class="empty">No habits</div>';
+ list.forEach(function(x){
+  h+='<div class="setrow"><span>'+esc(x.name)+'<span class="hsub" style="display:block;font-weight:500">'+(x.reminderEnabled?("Reminder "+fmtTimeOfDay(x.reminderMinutes||450)):"No reminder")+'</span></span>'
+   +'<button class="switch'+(x.reminderEnabled?" on":"")+'" onclick="toggleReminder('+x.id+')" role="switch" aria-checked="'+x.reminderEnabled+'" aria-label="Reminder for '+esc(x.name)+'"></button></div>';
+ });
+ h+='</div>';return h;
+}
+function settingsDataHTML(){
+ let h='<div class="card" style="padding:14px 16px;margin-top:8px"><div style="font-weight:800;font-size:14px">About LevelUp</div>'
+  +'<div class="hint">Your data stays in this browser only. Web data is separate from the Android app — use Export data to back up or move it.</div></div>';
+ if(!state.sampleDataLoaded)h+='<button class="bigbtn" onclick="loadSampleData()">Load sample data</button>';
+ if(!resetArmed){
+  h+='<div class="card" style="margin-top:12px;padding:14px 16px;border-color:rgba(239,68,68,.45)"><div style="font-weight:800;color:#f87171">Reset App</div><div class="hint">Erases all data in this browser. Asks twice.</div><button class="btn-danger" onclick="resetArmed=true;render()">Reset App</button></div>';
+ }else{
+  h+='<div class="card" style="margin-top:12px;padding:14px 16px;border-color:rgba(239,68,68,.6)"><div style="font-weight:800;color:#f87171">Final confirmation</div><div class="hint">Tap Erase everything to delete all LevelUp Web data in this browser. This cannot be undone.</div><button class="btn-danger" onclick="doReset()">Erase everything</button><button class="btn2" onclick="resetArmed=false;render()">Cancel</button></div>';
+ }
  return h;
 }
 function countdownText(ms){
@@ -925,48 +1028,7 @@ function applyManual(){
  const desc=(document.getElementById("manualDesc").value||"Manual correction").trim()||"Manual correction";
  const tx=appendTx({referenceKey:"manual:"+Date.now()+":"+state.nextTxId,type:"MANUAL_CORRECTION",habitId:null,habitName:"",points:amt,epochDay:todayEpoch(),occurredAt:Date.now(),description:desc});
  processPending();save();
- if(tx){showToast((amt>0?"Added ":"Deducted ")+fmtInt(Math.abs(amt))+" points");go("settings");}
-}
-function renderManual(){
- let h=topbarHTML(backBtnHTML("goSettings()"),"Manual correction","");
- h+='<div class="card" style="padding:16px;margin-top:12px"><div class="hint" style="margin-top:0">A manual correction appends a new transaction. History is never edited or deleted, and Balance always equals the sum of all transactions.</div>'
-  +'<div class="flabel">Points (use − for a deduction)</div><input class="field" id="manualAmount" type="number" step="1" placeholder="e.g. 50 or -20">'
-  +'<div class="flabel">Description</div><input class="field" id="manualDesc" type="text" placeholder="Manual correction" maxlength="120">'
-  +'<button class="bigbtn" onclick="applyManual()">Apply correction</button>'
-  +'<div class="hint">Current balance: <b>'+fmtInt(balance())+'</b> points</div></div>';
- return h;
-}
-function renderHistory(){
- let h=topbarHTML(backBtnHTML("goSettings()"),"Transaction history","");
- const list=state.transactions.slice().sort(function(a,b){return b.occurredAt-a.occurredAt||b.id-a.id;});
- if(list.length===0){h+='<div class="card empty" style="margin-top:14px"><div class="et">No transactions yet</div>Completing a habit, missing one, or a manual correction will appear here.</div>';return h;}
- h+='<div class="card" style="margin-top:14px;padding:4px 0">';
- list.slice(0,300).forEach(function(t){
-  const d=new Date(t.occurredAt);
-  const when=fmtDayShort(t.epochDay)+" · "+d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
-  h+='<div class="txrow"><span style="width:38px;height:38px;min-width:38px;border-radius:11px;background:'+(t.points>=0?"rgba(52,211,153,.16)":"rgba(239,68,68,.15)")+';display:flex;align-items:center;justify-content:center;font-weight:900" class="'+(t.points>=0?"pos":"negp")+'">'+(t.points>=0?"+":"−")+'</span>'
-   +'<span style="min-width:0"><span style="display:block;font-weight:700;font-size:14px">'+esc(t.description||txLabel(t.type))+'</span><span style="display:block;color:var(--muted);font-size:12px;margin-top:2px">'+esc(txLabel(t.type))+(t.habitName?" · "+esc(t.habitName):"")+' · '+esc(when)+'</span></span>'
-   +'<span class="txpts '+(t.points>=0?"pos":"negp")+'">'+fmtSigned(t.points)+'</span></div>';
- });
- h+='</div><div class="hint" style="text-align:center">Showing newest first'+(list.length>300?" · "+list.length+" transactions total":"")+'</div>';
- return h;
-}
-function renderCategories(){
- let h=topbarHTML(backBtnHTML("goSettings()"),"Categories","");
- h+='<div class="card" style="padding:16px;margin-top:12px"><div class="flabel" style="margin-top:0">New category name</div>'
-  +'<input class="field" id="catName" type="text" maxlength="40" placeholder="e.g. Health">'
-  +'<div class="flabel">Colour</div><div class="dots">'
-  +COLORS.slice(0,6).concat(COLORS.slice(8,10)).map(function(c){return '<button class="dot'+(catColorHex===c.hex?" sel":"")+'" style="background:'+c.hex+'" onclick="catColorHex=\''+c.hex+'\';render()" aria-label="'+esc(c.name)+'"></button>';}).join("")
-  +'</div><button class="bigbtn" onclick="addCategory()">Add category</button></div>';
- h+='<div class="card" style="margin-top:14px;padding:4px 0">';
- if(state.categories.length===0)h+='<div class="empty">No categories</div>';
- state.categories.forEach(function(c){
-  const n=state.habits.filter(function(x){return x.categoryId===c.id;}).length;
-  h+='<div class="setrow"><span style="width:16px;height:16px;border-radius:99px;background:'+c.hex+';min-width:16px"></span><span>'+esc(c.name)+'</span><span class="hsub">'+n+' habit'+(n===1?"":"s")+'</span>'
-   +'<button class="smallbtn" style="margin-left:auto;color:#f87171" onclick="deleteCategory('+c.id+')">'+(catArmedId===c.id?"Tap again to delete":"Delete")+'</button></div>';
- });
- h+='</div><div class="hint">Deleting a category moves its habits to No category. Habit history is untouched.</div>';
- return h;
+ if(tx){showToast((amt>0?"Added ":"Deducted ")+fmtInt(Math.abs(amt))+" points");histShowCount=20;settingsTabEd="balance";go("settings");}
 }
 function addCategory(){
  const inp=document.getElementById("catName");const name=(inp.value||"").trim();
@@ -995,21 +1057,6 @@ function toggleReminder(hid){
  const h=habitById(hid);h.reminderEnabled=!h.reminderEnabled;save();render();
  if(h.reminderEnabled&&("Notification" in window)&&Notification.permission==="default")enableNotifications();
 }
-function renderReminders(){
- let h=topbarHTML(backBtnHTML("goSettings()"),"Reminders","");
- h+='<div class="card" style="padding:16px;margin-top:12px"><div style="font-weight:850">Browser reminders — honest limits</div>'
-  +'<div class="hint">'+esc(notifyPermissionText())+' Reminders fire only while this webapp/tab is open (or the browser still runs it in the background). The web version has no Android-style alarms and cannot wake a closed browser — the Android app keeps its own alarms.<br><br>Reminder times are per habit, edited in the habit form.</div>'
-  +'<button class="btn2" onclick="enableNotifications()">Enable browser notifications</button></div>';
- h+='<div class="card" style="margin-top:14px;padding:4px 0">';
- const list=state.habits.slice().sort(function(a,b){return a.sortOrder-b.sortOrder;});
- if(list.length===0)h+='<div class="empty">No habits</div>';
- list.forEach(function(x){
-  h+='<div class="setrow"><span>'+esc(x.name)+'<span class="hsub" style="display:block;font-weight:500">'+(x.reminderEnabled?("Reminder "+fmtTimeOfDay(x.reminderMinutes||450)):"No reminder")+'</span></span>'
-   +'<button class="switch'+(x.reminderEnabled?" on":"")+'" onclick="toggleReminder('+x.id+')" role="switch" aria-checked="'+x.reminderEnabled+'" aria-label="Reminder for '+esc(x.name)+'"></button></div>';
- });
- h+='</div>';
- return h;
-}
 function checkDueReminders(){
  if(!("Notification" in window)||Notification.permission!=="granted")return;
  const now=new Date();const mins=now.getHours()*60+now.getMinutes();const t=todayEpoch();
@@ -1024,23 +1071,9 @@ function checkDueReminders(){
  });
  if(changed){try{localStorage.setItem("levelup-web-notified",JSON.stringify(seen));}catch(e){}}
 }
-function renderReset(){
- let h=topbarHTML(backBtnHTML("goSettings()"),"Reset App","");
- if(!resetArmed){
-  h+='<div class="card" style="padding:18px;margin-top:14px"><div style="font-size:17px;font-weight:850">Erase everything in the webapp?</div>'
-   +'<div class="hint" style="font-size:13.5px">This permanently deletes all web habits, completion history, categories, notes, Balance points and transactions stored in this browser, and returns to a fresh empty app. The Android app and its data are not touched. Export JSON first if you want a backup.</div>'
-   +'<button class="btn2" onclick="resetArmed=true;render()">I understand — continue</button></div>';
- }else{
-  h+='<div class="card" style="padding:18px;margin-top:14px;border-color:rgba(239,68,68,.6)"><div style="font-size:17px;font-weight:850;color:#f87171">Final confirmation</div>'
-   +'<div class="hint" style="font-size:13.5px">Tap “Erase everything” to permanently delete all LevelUp Web data in this browser. This cannot be undone.</div>'
-   +'<button class="btn-danger" onclick="doReset()">Erase everything</button>'
-   +'<button class="btn2" onclick="resetArmed=false;render()">Cancel</button></div>';
- }
- return h;
-}
 function doReset(){
  state=freshState(true);state.notes={};save();applyTheme();
- detailId=null;homeCatFilter=0;resetArmed=false;deleteArmedId=null;catArmedId=null;
+ detailId=null;homeCatFilter=0;resetArmed=false;deleteArmedId=null;catArmedId=null;histShowCount=20;settingsTabEd="balance";showOnboarding=false;__freshSeeded=false;
  go("home");showToast("LevelUp Web reset — fresh start");
 }
 function downloadBlob(content,type,filename){
@@ -1070,6 +1103,7 @@ function importJSON(input){
    if(!state.events)state.events=[];
    if(!state.categories||!state.categories.length)state.categories=d.categories;
    if(!state.notes)state.notes={};
+   state.sampleDataLoaded=true;state.onboardingSeen=true;showOnboarding=false;
    state.habits.forEach(function(x){["rewardPoints","missedPenalty","avoidanceReward","occurrencePenalty"].forEach(function(k){if(typeof x[k]!=="number")x[k]=0;});});
    processPending();save();applyTheme();homeCatFilter=0;detailId=null;go("home");showToast("Web data imported");
   }catch(e){showToast("Import failed — choose a LevelUp Web JSON backup");}
@@ -1080,11 +1114,12 @@ function importJSON(input){
 
 /* ---- CALENDAR ---- */
 function calCellHTML(ed){
- const x=fromEpoch(ed);const chosen=ed===calSelEd;const t=todayEpoch();
+ const x=fromEpoch(ed);const chosen=ed===calSelEd;const t=todayEpoch();const future=ed>t;
  let bg="";let doneHabit=null;
  allActiveHabits().forEach(function(h){if(!doneHabit&&statusOf(h,ed)==="done")doneHabit=h;});
- if(doneHabit)bg="background:"+doneHabit.color+";color:#fff";
- return '<button class="mcell'+(chosen?" today":"")+'" style="'+bg+(chosen&&doneHabit?";outline:2px solid var(--purple)":"")+'" onclick="calSelEd='+ed+';render()" aria-label="'+esc(fmtDayLong(ed))+'">'+x.d+'</button>';
+ if(doneHabit&&!future)bg="background:"+doneHabit.color+";color:#fff";
+ else if(future)bg="color:var(--muted2)";
+ return '<button class="mcell'+(ed===t?" today":"")+'" style="'+bg+(chosen?";outline:2px solid var(--purple)":"")+'" onclick="calSelEd='+ed+';render()" aria-label="'+esc(fmtDayLong(ed))+'">'+x.d+'</button>';
 }
 function calMove(dir){
  const x=fromEpoch(calMonthEd);let y=x.y,m=x.m+dir;
@@ -1096,7 +1131,7 @@ function renderCalendar(){
  const blanks=(fromEpoch(first).dow+6)%7;
  let h=topbarHTML(backBtnHTML(calFrom==="detail"?"go('detail')":"goHome()"),"Calendar","");
  h+='<div style="display:flex;align-items:center;gap:8px;margin-top:14px"><button class="iconbtn" onclick="calMove(-1)" aria-label="Previous month">‹</button>'
-  +'<div style="flex:1;text-align:center;font-weight:850;font-size:16px">'+esc(MONTHS[x.m-1]+" "+x.y)+'</div>'
+  +'<div style="flex:1;text-align:center;font-weight:850;font-size:16px;white-space:nowrap">'+esc(MONTHS[x.m-1]+" "+x.y)+'</div>'
   +'<button class="iconbtn" onclick="calMove(1)" aria-label="Next month">›</button>'
   +'<button class="smallbtn" onclick="calMonthEd='+epochOf(todayInfo().y,todayInfo().m,1)+';calSelEd='+todayEpoch()+';render()">Today</button></div>';
  h+='<div class="card calwrap" style="padding:14px 12px;margin-top:12px"><div class="dayhead"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div><div class="monthgrid">';
@@ -1306,32 +1341,38 @@ function saveHabit(){
 }
 function isEditId(){return editId!=null?habitById(editId):null;}
 
-/* ---- render dispatcher & init ---- */
-function bottomNavHTML(cur){
- const items=[["home","\u2302","Home","goHome()"],["graph","\u2197","Graph","goGraph()"],["calendar","\u25A6","Calendar","goCalendar(todayEpoch(),'home')"],["settings","\u2699","Settings","goSettings()"]];
- let h='<nav class="bnav" aria-label="Main">';
- for(const it of items){h+='<button class="'+(cur===it[0]?"sel":"")+'" onclick="'+it[3]+'"><span class="ic">'+it[1]+'</span>'+it[2]+'</button>';}
- return h+'</nav>';
+function renderOnboarding(){
+ const rows=[
+  ["☰","#6C5CE7","Build new habits","Add good habits to build and bad habits to quit with +"],
+  ["✓","#2E9E5B","Check it off","Tap a day to mark it done and earn points"],
+  ["◉","#2196F3","Points and Balance","History and corrections live in Settings > Balance"],
+  ["↗","#00B4AD","See the big picture","Graph lines and the calendar show your progress"],
+  ["★","#E5484D","Streaks keep you going","See your current and best streak on every habit"],
+  ["♫","#9C27B0","Don't miss a day","Optional reminders fire at each habit's time"],
+  ["▦","#FF9800","Make it yours","Themes, colours, icons and dashboard views in Settings"]
+ ];
+ let h='<div style="padding-top:18px"><div style="font-size:27px;font-weight:800;text-align:center;line-height:1.2">Welcome to LevelUp</div>';
+ rows.forEach(function(r){
+  h+='<div class="obrow"><span class="obtile" style="background:'+r[1]+'33;color:'+r[1]+'">'+esc(r[0])+'</span><span style="min-width:0"><span style="display:block;font-size:15px;font-weight:700">'+esc(r[2])+'</span><span style="display:block;font-size:13px;color:var(--muted);margin-top:2px;line-height:1.35">'+esc(r[3])+'</span></span></div>';
+ });
+ h+='<button class="bigbtn" style="min-height:52px;border-radius:999px;font-size:16px;font-weight:600;position:sticky;bottom:12px" onclick="continueOnboarding()">Continue</button></div>';
+ return h;
 }
+/* ---- render dispatcher & init ---- */
 function render(){
  let html="";
  try{
-  if(screen==="home")html=renderHome();
+  if(showOnboarding)html=renderOnboarding();
+  else if(screen==="home")html=renderHome();
   else if(screen==="form")html=renderForm();
   else if(screen==="detail")html=renderDetail();
   else if(screen==="graph")html=renderGraph();
   else if(screen==="settings")html=renderSettings();
-  else if(screen==="manual")html=renderManual();
-  else if(screen==="history")html=renderHistory();
-  else if(screen==="categories")html=renderCategories();
-  else if(screen==="reminders")html=renderReminders();
-  else if(screen==="reset")html=renderReset();
   else if(screen==="calendar")html=renderCalendar();
   else html=renderHome();
  }catch(e){
   html='<div class="card empty" style="margin-top:20px"><div class="et">Something went wrong</div>'+esc(e.message||e)+'<br><button class="btn2" onclick="goHome()">Back to habits</button></div>';
  }
- if(screen==="home"||screen==="graph"||screen==="calendar"||screen==="settings")html+=bottomNavHTML(screen);
  document.getElementById("app").innerHTML=html;
 }
 processPending();

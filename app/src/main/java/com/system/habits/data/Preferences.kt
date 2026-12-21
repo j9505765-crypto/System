@@ -37,7 +37,9 @@ data class AppPrefs(
     val showBalanceCard: Boolean = true,
     val showProgressCard: Boolean = true,
     val graceDays: Int = 0,
-    val homeViewMode: HomeViewMode = HomeViewMode.MONTH
+    val homeViewMode: HomeViewMode = HomeViewMode.MONTH,
+    val sampleDataLoaded: Boolean = false,
+    val onboardingSeen: Boolean = false
 )
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "system_prefs")
@@ -59,7 +61,9 @@ class PrefsRepository(private val store: DataStore<Preferences>) {
             showBalanceCard = p[SHOW_BALANCE_CARD] ?: true,
             showProgressCard = p[SHOW_PROGRESS_CARD] ?: true,
             graceDays = (p[GRACE_DAYS] ?: 0).coerceIn(0, 30),
-            homeViewMode = runCatching { HomeViewMode.valueOf(p[HOME_VIEW] ?: "MONTH") }.getOrDefault(HomeViewMode.MONTH)
+            homeViewMode = runCatching { HomeViewMode.valueOf(p[HOME_VIEW] ?: "MONTH") }.getOrDefault(HomeViewMode.MONTH),
+            sampleDataLoaded = p[SAMPLE_DATA_LOADED] ?: false,
+            onboardingSeen = p[ONBOARDING_SEEN] ?: false
         )
     }
 
@@ -71,6 +75,8 @@ class PrefsRepository(private val store: DataStore<Preferences>) {
     suspend fun setDefaultSorting(sorting: DefaultSorting) { store.edit { it[SORTING] = sorting.name } }
     suspend fun setNotificationsEnabled(enabled: Boolean) { store.edit { it[NOTIFICATIONS] = enabled } }
     suspend fun markSeeded() { store.edit { it[SEEDED] = true } }
+    suspend fun markSampleDataLoaded() { store.edit { it[SAMPLE_DATA_LOADED] = true } }
+    suspend fun markOnboardingSeen() { store.edit { it[ONBOARDING_SEEN] = true } }
     suspend fun setDashboardLayout(layout: DashboardLayout) { store.edit { it[DASH_LAYOUT] = layout.name } }
     suspend fun setDashboardOrder(order: String) { store.edit { it[DASH_ORDER] = order } }
     suspend fun setDashboardVisibility(today: Boolean, balance: Boolean, progress: Boolean) {
@@ -87,6 +93,8 @@ class PrefsRepository(private val store: DataStore<Preferences>) {
             p[SORTING] = imported.defaultSorting.name
             p[NOTIFICATIONS] = imported.notificationsEnabled
             p[SEEDED] = true
+            p[SAMPLE_DATA_LOADED] = true
+            p[ONBOARDING_SEEN] = true
             // Legacy cloud-sync keys from older installs/files are dropped, never imported.
             p.remove(BACKUP_ENABLED); p.remove(BACKUP_WIFI_ONLY); p.remove(BACKUP_AUTO_RETRY)
             p.remove(BACKUP_REPO); p.remove(BACKUP_OWNER); p.remove(GITHUB_USER)
@@ -113,11 +121,15 @@ class PrefsRepository(private val store: DataStore<Preferences>) {
     }
 
     /** Reset App: clear every preference and end in the fresh state.
-     * seeded=true is deliberate: with an empty database the sample habits must never reappear. */
+     * seeded=true is deliberate: with an empty database the sample habits must never reappear.
+     * sampleDataLoaded=false makes "Load sample data" available again, and
+     * onboardingSeen=false means onboarding shows again on next launch. */
     suspend fun resetAll() {
         store.edit { p ->
             p.clear()
             p[SEEDED] = true
+            p[SAMPLE_DATA_LOADED] = false
+            p[ONBOARDING_SEEN] = false
         }
     }
 
@@ -146,5 +158,7 @@ class PrefsRepository(private val store: DataStore<Preferences>) {
         private val SHOW_PROGRESS_CARD = booleanPreferencesKey("show_progress_card")
         private val GRACE_DAYS = intPreferencesKey("grace_days")
         private val HOME_VIEW = stringPreferencesKey("home_view_mode")
+        private val SAMPLE_DATA_LOADED = booleanPreferencesKey("sample_data_loaded")
+        private val ONBOARDING_SEEN = booleanPreferencesKey("onboarding_seen")
     }
 }
