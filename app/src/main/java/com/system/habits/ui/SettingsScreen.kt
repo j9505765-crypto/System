@@ -28,6 +28,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -50,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.content.ContextCompat
 import com.system.habits.BuildConfig
 import com.system.habits.data.AppPrefs
@@ -157,10 +159,15 @@ fun SettingsScreen(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        onBack?.let { back ->
-            TextButton(onClick = back) { Text("\u2190  Back to habits") }
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            onBack?.let { back ->
+                IconButton(onClick = back, modifier = Modifier.semantics { contentDescription = "Back" }) {
+                    Text("\u2190", fontSize = 24.sp)
+                }
+            }
+            Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            BalanceHeaderPill(balance = balance, onClick = { showBalance = true }, compact = true)
         }
-        Text("Settings", style = MaterialTheme.typography.headlineSmall)
 
         SettingsCard(title = "Balance & corrections") {
             Text(
@@ -192,12 +199,12 @@ fun SettingsScreen(
             RadioSettingRow(prefs.themeMode == ThemeMode.BLACK, "Pure black", "True black background for OLED screens") { onThemeChange(ThemeMode.BLACK) }
             Spacer(modifier = Modifier.height(6.dp))
             SectionHeader("Accent colour")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ACCENT_COLORS.forEach { candidate ->
                     val selected = prefs.accentColor == candidate
                     Box(
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
                             .background(Color(candidate))
                             .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)

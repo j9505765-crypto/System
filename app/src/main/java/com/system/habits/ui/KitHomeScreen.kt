@@ -75,6 +75,8 @@ fun KitHomeScreen(
     onOpenHabit: (Long) -> Unit,
     onToggleDay: (Long, LocalDate, Boolean) -> Unit,
     onViewModeChange: (HomeViewMode) -> Unit,
+    balance: Long = 0L,
+    onOpenBalance: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val today = remember { LocalDate.now() }
@@ -101,15 +103,8 @@ fun KitHomeScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircleChromeButton("\u2699", "Settings") { onOpenSettings() }
                     Spacer(modifier = Modifier.weight(1f))
-                    CircleChromeButton("\u2630", "Sort habits") { sortMenuOpen = true }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    CircleChromeButton("\u2197", "Progress graph") { onOpenGraph() }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Box(
-                        modifier = Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF9A8CFF))
-                            .clickable { onAdd() }.semantics { contentDescription = "Add habit" },
-                        contentAlignment = Alignment.Center
-                    ) { Text("+", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
+                    BalanceHeaderPill(balance = balance, onClick = onOpenBalance)
+
                 }
                 DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
                     DefaultSorting.entries.forEach { sorting ->
@@ -122,13 +117,26 @@ fun KitHomeScreen(
                 }
             }
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircleChromeButton("\u2637", "Sort habits") { sortMenuOpen = true }
+                Box(
+                    modifier = Modifier.clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(50))
+                        .clickable { if (mode == HomeViewMode.TABLE) tableOffset = 0 else onOpenCalendar() }
+                        .semantics { contentDescription = if (mode == HomeViewMode.TABLE) "Last 5 days, tap to jump to latest" else "Open calendar" }
+                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                ) {
+                    Text(if (mode == HomeViewMode.TABLE) "Last 5 days" else "${shownMonth.format(monthFormatter)}  \u25BE", style = MaterialTheme.typography.bodyMedium)
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                CircleChromeButton("\u2630", "Sort habits") { sortMenuOpen = true }
                 Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    sortingLabel(prefs.defaultSorting) + " \u00B7 ${active.size} habit${if (active.size == 1) "" else "s"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                CircleChromeButton("\u2197", "Progress graph") { onOpenGraph() }
+                Spacer(modifier = Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF9A8CFF))
+                        .clickable { onAdd() }.semantics { contentDescription = "Add habit" },
+                    contentAlignment = Alignment.Center
+                ) { Text("+", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
             }
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -143,14 +151,6 @@ fun KitHomeScreen(
             } else when (mode) {
                 HomeViewMode.MONTH -> {
                     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier.clip(RoundedCornerShape(50))
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
-                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(50))
-                                .clickable { onOpenCalendar() }
-                                .semantics { contentDescription = "Open calendar" }
-                                .padding(horizontal = 18.dp, vertical = 11.dp)
-                        ) { Text("${shownMonth.format(monthFormatter)}  \u25BE", style = MaterialTheme.typography.bodyMedium) }
                         Spacer(modifier = Modifier.weight(1f))
                         CircleChromeButton("\u2039", "Previous month") { monthOffset -= 1 }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -179,14 +179,6 @@ fun KitHomeScreen(
                 }
                 HomeViewMode.TABLE -> {
                     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier.clip(RoundedCornerShape(50))
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
-                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(50))
-                                .clickable { tableOffset = 0 }
-                                .semantics { contentDescription = "Last 5 days, tap to jump to latest" }
-                                .padding(horizontal = 18.dp, vertical = 11.dp)
-                        ) { Text("Last 5 days", style = MaterialTheme.typography.bodyMedium) }
                         Spacer(modifier = Modifier.width(8.dp))
                         CircleChromeButton("\u2039", "Older 5 days") { tableOffset += 5 }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -274,7 +266,9 @@ private fun MonthCard(habit: HabitEntity, month: YearMonth, completed: Set<Local
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, softWrap = false
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -354,7 +348,7 @@ private fun TableCard(habits: List<HabitEntity>, days: List<LocalDate>, completi
                             Spacer(modifier = Modifier.width(9.dp))
                             Column {
                                 Text(habit.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (habit.isBad()) Text("Bad habit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                                if (habit.isBad()) Text("Bad habit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -365,10 +359,10 @@ private fun TableCard(habits: List<HabitEntity>, days: List<LocalDate>, completi
                             done -> Color(habit.color)
                             else -> MaterialTheme.colorScheme.surfaceVariant
                         }
-                        var m = Modifier.weight(0.55f).aspectRatio(1f).clip(RoundedCornerShape(11.dp)).background(bg)
+                        var m = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(11.dp)).background(bg)
                             .semantics { contentDescription = "${habit.name} $day ${if (done) "done" else "not done"}" }
                         if (day == today && !done) m = m.border(2.dp, Color(habit.color), RoundedCornerShape(11.dp))
-                        Box(modifier = Modifier.padding(horizontal = 3.dp)) { Box(modifier = m.fillMaxWidth().clickable { onDayTap(habit, day) }) }
+                        Box(modifier = Modifier.weight(0.55f).padding(horizontal = 3.dp)) { Box(modifier = m.clickable { onDayTap(habit, day) }) }
                     }
                 }
             }
@@ -396,14 +390,13 @@ private fun WideCard(habit: HabitEntity, completed: Set<LocalDate>, skipped: Set
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier.size(54.dp).clip(RoundedCornerShape(16.dp))
-                        .background(Color(habit.color).copy(alpha = 0.2f))
-                        .border(1.dp, Color(habit.color).copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                        .background(Color(habit.color))
                         .clickable { onOpen() },
                     contentAlignment = Alignment.Center
                 ) {
                     val v = vectorForStoredIcon(habit.icon)
-                    if (v != null) Icon(v, contentDescription = habit.icon, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(28.dp))
-                    else Text(habit.icon, color = MaterialTheme.colorScheme.onSurface, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    if (v != null) Icon(v, contentDescription = habit.icon, tint = textColorFor(habit.color), modifier = Modifier.size(28.dp))
+                    else Text(habit.icon, color = textColorFor(habit.color), fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f).clickable { onOpen() }) {
@@ -416,7 +409,7 @@ private fun WideCard(habit: HabitEntity, completed: Set<LocalDate>, skipped: Set
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, softWrap = false
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
                 Box(

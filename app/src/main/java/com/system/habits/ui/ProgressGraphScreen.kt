@@ -66,6 +66,23 @@ private data class GraphLine(
     val streakCurrent: Int
 )
 
+/** Catmull-Rom control points for smoothing a polyline segment by segment.
+ * Pure math (unit-tested): the curve passes through every data point exactly,
+ * so smoothing never fakes a value — it only rounds the corners between
+ * consecutive daily % values. Endpoints are duplicated at both ends. */
+internal fun catmullRomControls(points: List<Pair<Float, Float>>): List<Pair<Pair<Float, Float>, Pair<Float, Float>>> {
+    if (points.size < 2) return emptyList()
+    return (0 until points.size - 1).map { i ->
+        val p0 = points[maxOf(0, i - 1)]
+        val p1 = points[i]
+        val p2 = points[i + 1]
+        val p3 = points[minOf(points.size - 1, i + 2)]
+        val c1 = (p1.first + (p2.first - p0.first) / 6f) to (p1.second + (p2.second - p0.second) / 6f)
+        val c2 = (p2.first - (p3.first - p1.first) / 6f) to (p2.second - (p3.second - p1.second) / 6f)
+        c1 to c2
+    }
+}
+
 private val graphDateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
 /**
@@ -82,6 +99,8 @@ fun ProgressGraphScreen(
     skippedByHabit: Map<Long, Set<LocalDate>>,
     onBack: () -> Unit,
     onOpenHabit: (Long) -> Unit,
+    balance: Long = 0L,
+    onBalanceClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val today = remember { LocalDate.now() }
@@ -150,14 +169,17 @@ fun ProgressGraphScreen(
             IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "Back" }) {
                 Text("\u2190", fontSize = 24.sp)
             }
-            Column(modifier = Modifier.padding(start = 4.dp)) {
-                Text("Overall progress", style = MaterialTheme.typography.headlineSmall)
+            Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
+                Text("Overall Progress", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2)
                 Text(
-                    "One graph, every habit as its own coloured line.",
+                    "Higher is better. Bad habits show days avoided %.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+            BalanceHeaderPill(balance = balance, onClick = onBalanceClick, compact = true)
         }
         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GraphRange.entries.forEach { r ->
@@ -191,9 +213,7 @@ fun ProgressGraphScreen(
                     Row(modifier = Modifier.fillMaxWidth().height(232.dp)) {
                         Column(modifier = Modifier.width(34.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                             Text("100%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("75%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("50%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("25%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("0%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Canvas(modifier = Modifier.weight(1f).fillMaxSize().semantics { contentDescription = "Multi-line progress graph with ${lines.size - 1} habit lines and an overall line" }) {
@@ -204,28 +224,30 @@ fun ProgressGraphScreen(
                             }
                             if (days.size > 1) {
                                 lines.forEach { line ->
-                                    val path = Path()
-                                    var drawing = false
+                                    val lineColor = if (line.isOverall) onSurface else line.color
+                                    val strokeW = if (line.isOverall) 8f else 5.5f
+                                    val run = mutableListOf<Pair<Float, Float>>()
+                                    fun flushRun() {
+                                        if (run.size < 2) { run.clear(); return }
+                                        val path = Path()
+                                        path.moveTo(run.first().first, run.first().second)
+                                        catmullRomControls(run).forEachIndexed { seg, ctl ->
+                                            val end = run[seg + 1]
+                                            path.cubicTo(ctl.first.first, ctl.first.second, ctl.second.first, ctl.second.second, end.first, end.second)
+                                        }
+                                        drawPath(path = path, color = lineColor, style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                                        val last = run.last()
+                                        drawCircle(color = lineColor, radius = if (line.isOverall) 7f else 6f, center = Offset(last.first, last.second))
+                                        run.clear()
+                                    }
                                     line.points.forEachIndexed { idx, pct ->
-                                        if (pct == null) { drawing = false; return@forEachIndexed }
-                                        val x = (idx.toFloat() / (days.size - 1)) * w
-                                        val y = h - (pct.coerceIn(0f, 100f) / 100f) * h
-                                        if (!drawing) { path.moveTo(x, y); drawing = true } else path.lineTo(x, y)
+                                        if (pct == null) flushRun() else {
+                                            val x = (idx.toFloat() / (days.size - 1)) * w
+                                            val y = h - (pct.coerceIn(0f, 100f) / 100f) * h
+                                            run.add(x to y)
+                                        }
                                     }
-                                    drawPath(
-                                        path = path,
-                                        color = if (line.isOverall) onSurface else line.color,
-                                        style = Stroke(width = if (line.isOverall) 7f else 4.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                                    )
-                                    val lastIdx = line.points.indexOfLast { it != null }
-                                    if (lastIdx >= 0) {
-                                        val pct = line.points[lastIdx]!!
-                                        drawCircle(
-                                            color = if (line.isOverall) onSurface else line.color,
-                                            radius = if (line.isOverall) 7f else 5.5f,
-                                            center = Offset((lastIdx.toFloat() / (days.size - 1)) * w, h - (pct / 100f) * h)
-                                        )
-                                    }
+                                    flushRun()
                                 }
                             }
                         }
@@ -266,12 +288,12 @@ fun ProgressGraphScreen(
                                 Text(
                                     when {
                                         line.isOverall -> "Everything combined"
-                                        line.isBad -> "Bad habit \u00B7 line = % days avoided"
-                                        else -> "Good habit \u00B7 line = % days done"
+                                        line.isBad -> "Bad habit \u00B7 % avoided"
+                                        else -> "Good habit \u00B7 % done"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1, softWrap = false
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
                             }
                             if (!line.isOverall) {

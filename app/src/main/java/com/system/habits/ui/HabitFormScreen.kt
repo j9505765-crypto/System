@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -130,7 +131,8 @@ fun HabitFormScreen(
     onSave: (HabitEntity) -> Unit,
     onDelete: (Long) -> Unit,
     modifier: Modifier = Modifier,
-    categories: List<CategoryEntity> = emptyList()
+    categories: List<CategoryEntity> = emptyList(),
+    balance: Long = 0L
 ) {
     val context = LocalContext.current
     val form = remember(initial?.id) { HabitFormState(initial) }
@@ -254,19 +256,21 @@ fun HabitFormScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            HabitFormHeader(isNew = initial == null, onBack = onBack)
+            HabitFormHeader(isNew = initial == null, onBack = onBack, balance = balance)
             Column(
                 modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                     .imePadding().padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                HabitIconSection(form = form, previewIcon = previewIcon, previewVector = previewVector)
+                HabitTypeSection(form = form)
 
                 HabitIdentitySection(form = form)
 
                 HabitColorSection(form = form)
 
-                HabitTypeSection(form = form)
+                HabitIconSection(form = form, previewIcon = previewIcon, previewVector = previewVector)
+
+                HabitPointsSection(form = form)
 
                 HabitTrackingSection(form = form)
 
@@ -292,7 +296,7 @@ fun HabitFormScreen(
                     .background(Brush.verticalGradient(listOf(Color(0xFF9A8BFF), Color(0xFF7F6BEF))), RoundedCornerShape(50.dp))
                     .navigationBarsPadding().imePadding().height(52.dp)
             ) {
-                Text(if (initial == null) "Save" else "Save changes", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(if (initial == null) "Add Habit" else "Save changes", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
         }
         if (form.showIconPicker) {
@@ -325,34 +329,27 @@ fun HabitFormScreen(
 }
 
 @Composable
-private fun HabitFormHeader(isNew: Boolean, onBack: () -> Unit) {
-            Column(
-                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)).padding(top = 10.dp, bottom = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    Modifier.size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(50.dp))
-                        .background(MaterialTheme.colorScheme.outline)
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable { onBack() }.semantics { contentDescription = "Close" },
-                        contentAlignment = Alignment.Center
-                    ) { Text("\u2715", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface) }
-                    Text(
-                        if (isNew) "New Habit" else "Edit Habit",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                    Spacer(Modifier.size(44.dp))
-                }
-            }
+private fun HabitFormHeader(isNew: Boolean, onBack: () -> Unit, balance: Long) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
+                .clickable { onBack() }.semantics { contentDescription = "Back" },
+            contentAlignment = Alignment.Center
+        ) { Text("\u2190", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) }
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            if (isNew) "New Habit" else "Edit Habit",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+            maxLines = 1
+        )
+        BalanceHeaderPill(balance = balance, onClick = null)
+    }
 }
 
 @Composable
@@ -364,15 +361,15 @@ private fun HabitIconSection(form: HabitFormState, previewIcon: String, previewV
                 ) {
                     Box(contentAlignment = Alignment.BottomEnd) {
                         Box(
-                            modifier = Modifier.size(88.dp).clip(CircleShape).background(Color(form.color))
+                            modifier = Modifier.size(68.dp).clip(CircleShape).background(Color(form.color))
                                 .clickable { form.showIconPicker = true }
                                 .semantics { contentDescription = "Habit icon, tap to change" },
                             contentAlignment = Alignment.Center
                         ) {
                             if (previewVector != null) {
-                                Icon(previewVector, contentDescription = previewIcon, tint = textColorFor(form.color), modifier = Modifier.size(40.dp))
+                                Icon(previewVector, contentDescription = previewIcon, tint = textColorFor(form.color), modifier = Modifier.size(32.dp))
                             } else {
-                                Text(previewIcon, color = textColorFor(form.color), fontSize = if (previewIcon.length > 1) 28.sp else 36.sp, fontWeight = FontWeight.Bold)
+                                Text(previewIcon, color = textColorFor(form.color), fontSize = if (previewIcon.length > 1) 22.sp else 28.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                         Box(
@@ -434,7 +431,7 @@ private fun HabitIdentitySection(form: HabitFormState) {
 @Composable
 private fun HabitColorSection(form: HabitFormState) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FormLabel("Color")
+                    FormLabel("Colour")
                     HABIT_COLORS.chunked(6).forEach { rowColors ->
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             rowColors.forEach { candidate ->
@@ -481,7 +478,7 @@ private fun HabitTypeSection(form: HabitFormState) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     FormLabel("Habit Type")
                     SegmentedPill(
-                        options = listOf(HabitType.GOOD to "Build A Habit", HabitType.BAD to "Quit A Habit"),
+                        options = listOf(HabitType.GOOD to "Good habit", HabitType.BAD to "Bad habit"),
                         selected = form.habitType,
                         onSelect = { form.habitType = it }
                     )
@@ -495,6 +492,14 @@ private fun HabitTypeSection(form: HabitFormState) {
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+}
+
+
+@Composable
+private fun HabitPointsSection(form: HabitFormState) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FormLabel("Points")
                     if (form.habitType == HabitType.GOOD) {
                         RoundField(value = form.rewardText, onValueChange = { form.rewardText = it; form.pointsError = null }, placeholder = "Completion reward (points)", supportingText = "Added every time you complete it on a scheduled day. 0 is allowed.", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                         RoundField(value = form.missedPenaltyText, onValueChange = { form.missedPenaltyText = it; form.pointsError = null }, placeholder = "Missed penalty (points, deducted)", supportingText = "Deducted once per missed scheduled day, or once per missed week for weekly habits. 0 is allowed; large values like 10000 are fine.", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
@@ -509,7 +514,6 @@ private fun HabitTypeSection(form: HabitFormState) {
                             RoundField(value = form.customEveryText, onValueChange = { form.customEveryText = it; form.pointsError = null }, placeholder = "Deduct on every Nth occurrence", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                         }
                     }
-                    form.pointsError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     Text("Changing points or type later only affects future events. Past balance history is never recalculated.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 }

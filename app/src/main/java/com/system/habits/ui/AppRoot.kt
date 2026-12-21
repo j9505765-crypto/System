@@ -537,37 +537,37 @@ private fun GlassBackground() {
  * Tapping it (from the main tabs) opens the full Balance screen.
  */
 @Composable
-private fun BalanceHeaderPill(balance: Long, onClick: (() -> Unit)?) {
+fun BalanceHeaderPill(balance: Long, onClick: (() -> Unit)?, compact: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     Surface(
         shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
-        color = scheme.surface.copy(alpha = 0.88f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outline.copy(alpha = 0.65f)),
-        shadowElevation = 2.dp,
+        color = scheme.surface.copy(alpha = 0.92f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outline.copy(alpha = 0.8f)),
+        shadowElevation = 4.dp,
         modifier = Modifier
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .semantics { contentDescription = "Balance ${BalanceLogic.formatPoints(balance)} points" }
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 8.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 "Balance",
-                style = MaterialTheme.typography.labelMedium,
-                color = scheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelLarge,
+                color = scheme.onSurface,
                 fontWeight = FontWeight.SemiBold
             )
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(if (compact) 6.dp else 8.dp))
             Text(
                 BalanceLogic.formatSigned(balance),
-                style = MaterialTheme.typography.titleMedium,
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = if (balance < 0) scheme.error else scheme.onSurface,
                 maxLines = 1,
                 softWrap = false
             )
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(if (compact) 3.dp else 4.dp))
             Text(
                 "pts",
                 style = MaterialTheme.typography.labelMedium,
@@ -659,15 +659,17 @@ fun SystemAppRoot(vm: SystemViewModel) {
             ) { padding ->
                 Box(modifier = Modifier.fillMaxSize().padding(padding)) {
                   Column(modifier = Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        BalanceHeaderPill(
-                            balance = balance,
-                            onClick = if (!formOpen && detailId == null) ({ tab = MainTab.BALANCE }) else null
-                        )
+                    if (!formOpen && tab != MainTab.DASHBOARD && tab != MainTab.STATISTICS && tab != MainTab.SETTINGS) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            BalanceHeaderPill(
+                                balance = balance,
+                                onClick = if (detailId == null) ({ tab = MainTab.BALANCE }) else null
+                            )
+                        }
                     }
                     Box(modifier = Modifier.fillMaxSize().weight(1f)) {
                     when {
@@ -685,6 +687,7 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                 HabitFormScreen(
                                     initial = initial,
                                     categories = categories,
+                                    balance = balance,
                                     onBack = { closeForm() },
                                     onSave = { draft ->
                                         val wasEdit = formIsEdit
@@ -767,6 +770,8 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                     },
                                     onOpenHabit = { detailId = it },
                                     onToggleDay = { id, date, done -> vm.toggleDay(id, date, done) },
+                                    balance = balance,
+                                    onOpenBalance = { tab = MainTab.BALANCE },
                                     onViewModeChange = { vm.setHomeViewMode(it) }
                                 )
                             }
@@ -830,7 +835,9 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                 completionsByHabit = completionsByHabit,
                                 skippedByHabit = skippedByHabit,
                                 onBack = { tab = MainTab.DASHBOARD },
-                                onOpenHabit = { detailId = it }
+                                onOpenHabit = { detailId = it },
+                                balance = balance,
+                                onBalanceClick = { tab = MainTab.BALANCE }
                             )
                             MainTab.SETTINGS -> SettingsScreen(
                                 prefs = prefs,
