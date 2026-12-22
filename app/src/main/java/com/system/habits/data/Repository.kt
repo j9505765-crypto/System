@@ -25,6 +25,7 @@ class HabitRepository(
     private val balanceDao = database.balanceDao()
     private val categoryDao = database.categoryDao()
     private val noteDao = database.dayNoteDao()
+    private val disciplineDao = database.disciplineDao()
     private val lock = Mutex()
 
     val habitsFlow: Flow<List<HabitEntity>> = habitDao.observeAll()
@@ -35,6 +36,11 @@ class HabitRepository(
     val prefsFlow: Flow<AppPrefs> = prefs.prefs
     val categoriesFlow: Flow<List<CategoryEntity>> = categoryDao.observeAll()
     val notesFlow: Flow<List<DayNoteEntity>> = noteDao.observeAll()
+    val disciplineCyclesFlow: Flow<List<DisciplineCycleEntity>> = disciplineDao.observeCycles()
+    val disciplineFailuresFlow: Flow<List<DisciplineFailureEntity>> = disciplineDao.observeFailures()
+    val disciplineLevelsFlow: Flow<List<DisciplineLevelEventEntity>> = disciplineDao.observeLevels()
+    val recoveryTasksFlow: Flow<List<RecoveryTaskEntity>> = disciplineDao.observeTasks()
+    val disciplineConfigFlow: Flow<DisciplineConfigEntity?> = disciplineDao.observeConfig()
 
     private fun today(): LocalDate = LocalDate.now()
 
@@ -315,6 +321,149 @@ class HabitRepository(
         lock.withLock { database.withTransaction { processGoodMissedLocked(todayDate, System.currentTimeMillis()) } }
     }
 
+    private suspend fun ensureDisciplineConfigLocked(): DisciplineConfigEntity =
+        disciplineDao.getConfig() ?: DisciplineConfigEntity().also { disciplineDao.saveConfig(it) }
+
+    private suspend fun ensureActiveDisciplineCycleLocked(now: Long): DisciplineCycleEntity {
+        disciplineDao.activeCycle()?.let { return it }
+        val cycle = DisciplineCycleEntity(cycleId = UUID.randomUUID().toString(), startedAt = now)
+        disciplineDao.insertCycle(cycle)
+        return disciplineDao.activeCycle() ?: cycle
+    }
+
+    private suspend fun eligibleRollingFailuresLocked(todayDate: LocalDate): List<DisciplineFailureEntity> {
+        val eligibleHabits = habitDao.listAll().filter { !it.archived && !it.paused && it.isGood() }.associateBy { it.id }
+        val from = todayDate.minusDays(6).toEpochDay()
+        val until = todayDate.toEpochDay()
+        return disciplineDao.listFailures().filter { event ->
+            val habit = eligibleHabits[event.habitId] ?: return@filter false
+            if (!event.active || event.epochDay !in from..until || event.epochDay < habit.scoringStartEpochDay) return@filter false
+            val day = LocalDate.ofEpochDay(event.epochDay)
+            if (habit.schedule() == ScheduleType.WEEKLY && event.eventId.startsWith("missed-week:")) true
+            else {
+                val skipped = completionDao.onDay(habit.id, event.epochDay)?.isSkipped() == true
+                com.system.habits.ui.isScheduledOn(habit, day, if (skipped) setOf(event.epochDay) else emptySet())
+            }
+        }
+    }
+
+    private suspend fun reconcileDisciplineLevelsLocked(correctedEventIds: Set<String>, todayDate: LocalDate, now: Long) {
+        val failures = eligibleRollingFailuresLocked(todayDate)
+        val levels = disciplineDao.listLevels().filter { it.reversedAt == 0L }
+        for (event in levels) {
+            val contributors = event.triggerFailureIds.split(",").toSet()
+            val stillQualified = failures.count { it.cycleId == event.cycleId } >= event.triggerThreshold
+            if (!stillQualified && contributors.any { it in correctedEventIds } && event.pointsDeducted > 0L) {
+                val tx = BalanceTransactionEntity(
+                    referenceKey = "discipline-reversal:${event.eventId}",
+                    type = TransactionType.MANUAL_CORRECTION.name,
+                    habitName = "",
+                    points = event.pointsDeducted,
+                    epochDay = todayDate.toEpochDay(),
+                    occurredAt = now,
+                    description = "Correction: reverse Level ${event.level} discipline deduction"
+                )
+                applyTransactionLocked(tx, now)
+                disciplineDao.updateLevel(event.copy(reversedAt = now))
+            }
+        }
+    }
+
+    private suspend fun maybeExitRecoveryLocked(todayDate: LocalDate, now: Long) {
+        val cycle = disciplineDao.activeCycle() ?: return
+        val recoveryActivated = disciplineDao.levelEvent("${cycle.cycleId}:level:5") != null
+        if (!recoveryActivated) return
+        val tasks = disciplineDao.tasksForCycle(cycle.cycleId)
+        val rollingCount = eligibleRollingFailuresLocked(todayDate).size
+        if (tasks.isNotEmpty() && tasks.all { it.completedAt > 0L } && rollingCount < 12) {
+            disciplineDao.updateCycle(cycle.copy(status = "COMPLETED", completedAt = now))
+            ensureActiveDisciplineCycleLocked(now)
+        }
+    }
+
+    private suspend fun recordDisciplineFailureLocked(eventId: String, habitId: Long, epochDay: Long, now: Long, referenceDate: LocalDate) {
+        val cycle = ensureActiveDisciplineCycleLocked(now)
+        val old = disciplineDao.failure(eventId)
+        if (old == null) {
+            disciplineDao.insertFailure(DisciplineFailureEntity(eventId, habitId, epochDay, cycle.cycleId, true, now))
+        } else if (!old.active) {
+            disciplineDao.updateFailure(old.copy(active = true, recordedAt = now))
+        }
+        val config = ensureDisciplineConfigLocked()
+        val window = eligibleRollingFailuresLocked(referenceDate)
+        val cycleFailures = window.filter { it.cycleId == cycle.cycleId }.size
+        val already = disciplineDao.listLevels().filter { it.cycleId == cycle.cycleId }.map { it.level }.toSet()
+        var currentCycle = disciplineDao.activeCycle() ?: cycle
+        for (rule in DisciplineProtocol.newlyCrossed(cycleFailures, already, config)) {
+            val eventKey = "${currentCycle.cycleId}:level:${rule.level}"
+            val gross = currentCycle.grossPenalty
+            val deduction = DisciplineProtocol.cappedDeduction(rule.deduction, gross)
+            val levelEvent = DisciplineLevelEventEntity(
+                eventId = eventKey, cycleId = currentCycle.cycleId, level = rule.level,
+                triggerCount = cycleFailures, triggerThreshold = rule.threshold,
+                pointsDeducted = deduction, occurredAt = now,
+                triggerFailureIds = window.filter { it.cycleId == currentCycle.cycleId }.map { it.eventId }.sorted().joinToString(",")
+            )
+            if (disciplineDao.insertLevel(levelEvent) != -1L) {
+                if (deduction > 0L) {
+                    applyTransactionLocked(
+                        BalanceTransactionEntity(
+                            referenceKey = "discipline:$eventKey", type = TransactionType.DISCIPLINE_PENALTY.name,
+                            habitName = "", points = -deduction, epochDay = epochDay, occurredAt = now,
+                            description = "Level ${rule.level} — ${rule.name} (${cycleFailures} rolling failures; cycle ${currentCycle.cycleId})"
+                        ), now
+                    )
+                }
+                currentCycle = currentCycle.copy(grossPenalty = BalanceLogic.saturatingAdd(currentCycle.grossPenalty, deduction))
+                disciplineDao.updateCycle(currentCycle)
+            }
+        }
+        if (disciplineDao.levelEvent("${cycle.cycleId}:level:5") != null) {
+            val taskConfig = ensureDisciplineConfigLocked()
+            val taskDefs = taskConfig.challengeTypesCsv.split(',').map { it.trim() }.filter { it in setOf("STUDY", "WALK", "WORKSPACE", "PLANNING") }.ifEmpty { listOf("STUDY", "WALK", "WORKSPACE", "PLANNING") }
+            for (type in taskDefs) {
+                val duration = when (type) { "STUDY" -> taskConfig.studyMin; "WALK" -> taskConfig.walkMin; else -> 0 }
+                disciplineDao.insertTask(RecoveryTaskEntity("${cycle.cycleId}:$type", cycle.cycleId, type, duration, now))
+            }
+        }
+    }
+
+    private suspend fun retractDisciplineFailureLocked(habitId: Long, epochDay: Long, todayDate: LocalDate, now: Long) {
+        val habit = habitDao.byId(habitId)
+        val all = disciplineDao.listFailures().filter { it.active && it.habitId == habitId }
+        val candidates = if (habit?.schedule() == ScheduleType.WEEKLY) {
+            val targetWeek = com.system.habits.ui.weekRange(LocalDate.ofEpochDay(epochDay)).first.toEpochDay()
+            all.filter { event -> event.eventId.startsWith("missed-week:$habitId:$targetWeek:") }
+                .maxByOrNull { it.eventId.substringAfterLast(':').toIntOrNull() ?: -1 }?.let(::listOf).orEmpty()
+        } else all.filter { it.epochDay == epochDay }
+        candidates.forEach { disciplineDao.updateFailure(it.copy(active = false)) }
+        if (candidates.isNotEmpty()) {
+            reconcileDisciplineLevelsLocked(candidates.map { it.eventId }.toSet(), todayDate, now)
+            maybeExitRecoveryLocked(todayDate, now)
+        }
+    }
+
+    suspend fun completeRecoveryTask(taskId: String): Boolean = lock.withLock {
+        database.withTransaction {
+            val all = disciplineDao.observeTasks().first()
+            val task = all.firstOrNull { it.taskId == taskId } ?: return@withTransaction false
+            if (task.completedAt > 0L) return@withTransaction false
+            val now = System.currentTimeMillis()
+            disciplineDao.updateTask(task.copy(completedAt = now))
+            maybeExitRecoveryLocked(today(), now)
+            true
+        }
+    }
+
+    suspend fun updateDisciplineConfig(config: DisciplineConfigEntity): Boolean = lock.withLock {
+        val thresholds = config.thresholdsCsv.split(',').mapNotNull { it.trim().toIntOrNull() }
+        val deductions = config.deductionsCsv.split(',').mapNotNull { it.trim().toLongOrNull() }
+        val challengeTypes = config.challengeTypesCsv.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        if (!DisciplineProtocol.validConfig(thresholds, deductions) || config.studyMin !in 30..60 || config.studyMax !in config.studyMin..60 || config.walkMin !in 20..45 || config.walkMax !in config.walkMin..45 || challengeTypes.isEmpty() || challengeTypes.distinct().size != challengeTypes.size || challengeTypes.any { it !in setOf("STUDY", "WALK", "WORKSPACE", "PLANNING") }) return@withLock false
+        database.withTransaction { disciplineDao.saveConfig(config.copy(id = 1)) }
+        true
+    }
+
     private suspend fun processGoodMissedLocked(todayDate: LocalDate, nowMillis: Long, onlyHabitIds: Set<Long>? = null) {
         val grace = prefs.current().graceDays
         val habits = habitDao.listAll().filter { it.isGood() && !it.archived && !it.paused && (onlyHabitIds == null || it.id in onlyHabitIds) }
@@ -325,7 +474,10 @@ class HabitRepository(
                 !c.isSkipped() && (!habit.isQuantified() || c.value >= habit.targetValue)
             }.map { LocalDate.ofEpochDay(it.epochDay) }.toSet()
             if (habit.schedule() == ScheduleType.WEEKLY) {
-                for (weekStart in BalanceLogic.missedWeeksForWeeklyGood(habit, completedDates, todayDate)) {
+                for (weekStart in BalanceLogic.missedWeeksForWeeklyGood(habit, completedDates, todayDate, skippedDays)) {
+                    val weekEnd = weekStart.plusDays(6)
+                    val missedCount = BalanceLogic.weeklyMissedCount(habit, weekStart, completedDates, skippedDays)
+                    repeat(missedCount) { index -> recordDisciplineFailureLocked("missed-week:${habit.id}:${weekStart.toEpochDay()}:$index", habit.id, weekEnd.toEpochDay(), nowMillis, todayDate) }
                     if (habit.missedPenalty == 0L) continue
                     applyTransactionLocked(
                         BalanceTransactionEntity(
@@ -342,6 +494,7 @@ class HabitRepository(
                 }
             } else {
                 for (day in BalanceLogic.missedDaysForGood(habit, completedDates, todayDate, grace, skippedDays)) {
+                    recordDisciplineFailureLocked("missed:${habit.id}:${day.toEpochDay()}", habit.id, day.toEpochDay(), nowMillis, todayDate)
                     if (habit.missedPenalty == 0L) continue
                     applyTransactionLocked(
                         BalanceTransactionEntity(
@@ -358,6 +511,7 @@ class HabitRepository(
                 }
             }
         }
+        maybeExitRecoveryLocked(todayDate, nowMillis)
     }
 
     suspend fun processPendingScoring(nowMillis: Long = System.currentTimeMillis()) {
@@ -393,6 +547,7 @@ class HabitRepository(
             var actionDelta = 0L
             val scheduled = com.system.habits.ui.isScheduledOn(habit, date)
             if (completed) {
+                retractDisciplineFailureLocked(habitId, date.toEpochDay(), today(), now)
                 val existing = completionDao.onDay(habitId, date.toEpochDay())
                 if (existing == null) {
                     completionDao.insert(CompletionEntity(habitId = habitId, epochDay = date.toEpochDay(), completedAt = now))
@@ -571,6 +726,7 @@ class HabitRepository(
         }
         // Late completion reversal when reaching target after a missed penalty.
         if (value >= habit.targetValue && habit.targetValue > 0) {
+            retractDisciplineFailureLocked(habit.id, date.toEpochDay(), today(), now)
             applied += applyLateMissedReversalLocked(habit, date, now)
         }
         return applied
@@ -602,6 +758,7 @@ class HabitRepository(
             var delta = 0L
             val existing = completionDao.onDay(habitId, date.toEpochDay())
             if (skipped) {
+                retractDisciplineFailureLocked(habitId, date.toEpochDay(), today(), now)
                 when {
                     existing == null -> completionDao.insert(
                         CompletionEntity(habitId = habitId, epochDay = date.toEpochDay(), completedAt = now, value = 0.0, status = "SKIPPED")
@@ -630,7 +787,16 @@ class HabitRepository(
     }
 
     suspend fun setArchived(id: Long, archived: Boolean) { lock.withLock { habitDao.setArchived(id, archived) } }
-    suspend fun setPaused(id: Long, paused: Boolean) { lock.withLock { habitDao.setPaused(id, paused) } }
+    suspend fun setPaused(id: Long, paused: Boolean) {
+        lock.withLock {
+            database.withTransaction {
+                val old = habitDao.byId(id) ?: return@withTransaction
+                if (old.paused == paused) return@withTransaction
+                if (paused) habitDao.setPaused(id, true)
+                else habitDao.update(old.copy(paused = false, scoringStartEpochDay = maxOf(old.scoringStartEpochDay, today().toEpochDay())))
+            }
+        }
+    }
 
     suspend fun addCategory(name: String, color: Int = 0xFF2196F3.toInt()): Long = lock.withLock {
         categoryDao.upsert(CategoryEntity(name = name.trim(), color = color, sortOrder = 0))
@@ -790,6 +956,7 @@ class HabitRepository(
                 balanceDao.deleteAllSettings()
                 categoryDao.deleteAll()
                 noteDao.deleteAll()
+                disciplineDao.deleteTasks(); disciplineDao.deleteLevels(); disciplineDao.deleteFailures(); disciplineDao.deleteCycles(); disciplineDao.deleteConfig()
                 balanceDao.upsertSettings(
                     BalanceSettingsEntity(
                         id = 1,
@@ -812,7 +979,12 @@ class HabitRepository(
             balanceSettings = balanceDao.getSettings(),
             prefs = prefs.current(),
             categories = categoryDao.observeAll().first(),
-            notes = noteDao.observeAll().first()
+            notes = noteDao.observeAll().first(),
+            disciplineCycles = disciplineDao.listCycles(),
+            disciplineFailures = disciplineDao.listFailures(),
+            disciplineLevels = disciplineDao.listLevels(),
+            recoveryTasks = disciplineDao.observeTasks().first(),
+            disciplineConfig = disciplineDao.getConfig()
         )
     }
 
@@ -827,6 +999,7 @@ class HabitRepository(
             val now = System.currentTimeMillis()
             habitDao.deleteAll()
             noteDao.deleteAll()
+            disciplineDao.deleteTasks(); disciplineDao.deleteLevels(); disciplineDao.deleteFailures(); disciplineDao.deleteCycles(); disciplineDao.deleteConfig()
             categoryDao.deleteAll()
             balanceDao.deleteAllTransactions()
             balanceDao.deleteAllSettings()
@@ -870,6 +1043,11 @@ class HabitRepository(
                 )
             }
             snapshot.notes.forEach { note -> noteDao.upsert(note) }
+            snapshot.disciplineCycles.forEach { disciplineDao.insertCycle(it) }
+            snapshot.disciplineFailures.forEach { f -> idMap[f.habitId]?.let { disciplineDao.insertFailure(f.copy(habitId = it)) } }
+            snapshot.disciplineLevels.forEach { disciplineDao.insertLevel(it) }
+            snapshot.recoveryTasks.forEach { disciplineDao.insertTask(it) }
+            snapshot.disciplineConfig?.let { cfg -> if (DisciplineProtocol.validConfig(cfg.thresholdsCsv.split(',').mapNotNull(String::toIntOrNull), cfg.deductionsCsv.split(',').mapNotNull(String::toLongOrNull))) disciplineDao.saveConfig(cfg.copy(id = 1)) }
             snapshot.transactions.forEach { tx ->
                 balanceDao.insertTransaction(
                     tx.copy(

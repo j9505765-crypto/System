@@ -12,11 +12,16 @@ data class FullSnapshot(
     val balanceSettings: BalanceSettingsEntity? = null,
     val prefs: AppPrefs? = null,
     val categories: List<CategoryEntity> = emptyList(),
-    val notes: List<DayNoteEntity> = emptyList()
+    val notes: List<DayNoteEntity> = emptyList(),
+    val disciplineCycles: List<DisciplineCycleEntity> = emptyList(),
+    val disciplineFailures: List<DisciplineFailureEntity> = emptyList(),
+    val disciplineLevels: List<DisciplineLevelEventEntity> = emptyList(),
+    val recoveryTasks: List<RecoveryTaskEntity> = emptyList(),
+    val disciplineConfig: DisciplineConfigEntity? = null
 )
 
 object Backup {
-    const val CURRENT_VERSION = 3
+    const val CURRENT_VERSION = 4
 
     fun exportJson(snapshot: FullSnapshot): String {
         val root = JSONObject()
@@ -123,6 +128,11 @@ object Backup {
             noteArr.put(o)
         }
         root.put("notes", noteArr)
+        root.put("disciplineCycles", JSONArray().also { arr -> snapshot.disciplineCycles.forEach { x -> arr.put(JSONObject().put("cycleId", x.cycleId).put("startedAt", x.startedAt).put("status", x.status).put("completedAt", x.completedAt).put("grossPenalty", x.grossPenalty)) } })
+        root.put("disciplineFailures", JSONArray().also { arr -> snapshot.disciplineFailures.forEach { x -> arr.put(JSONObject().put("eventId", x.eventId).put("habitId", x.habitId).put("epochDay", x.epochDay).put("cycleId", x.cycleId).put("active", x.active).put("recordedAt", x.recordedAt)) } })
+        root.put("disciplineLevels", JSONArray().also { arr -> snapshot.disciplineLevels.forEach { x -> arr.put(JSONObject().put("eventId", x.eventId).put("cycleId", x.cycleId).put("level", x.level).put("triggerCount", x.triggerCount).put("triggerThreshold", x.triggerThreshold).put("pointsDeducted", x.pointsDeducted).put("occurredAt", x.occurredAt).put("triggerFailureIds", x.triggerFailureIds).put("reversedAt", x.reversedAt)) } })
+        root.put("recoveryTasks", JSONArray().also { arr -> snapshot.recoveryTasks.forEach { x -> arr.put(JSONObject().put("taskId", x.taskId).put("cycleId", x.cycleId).put("taskType", x.taskType).put("durationMinutes", x.durationMinutes).put("assignedAt", x.assignedAt).put("completedAt", x.completedAt)) } })
+        snapshot.disciplineConfig?.let { x -> root.put("disciplineConfig", JSONObject().put("thresholdsCsv", x.thresholdsCsv).put("deductionsCsv", x.deductionsCsv).put("studyMin", x.studyMin).put("studyMax", x.studyMax).put("walkMin", x.walkMin).put("walkMax", x.walkMax).put("challengeTypesCsv", x.challengeTypesCsv)) }
         snapshot.prefs?.let { p ->
             val po = JSONObject()
             po.put("themeMode", p.themeMode.name)
@@ -315,7 +325,17 @@ object Backup {
                 notes.add(DayNoteEntity(epochDay = o.optLong("epochDay", 0), note = o.optString("note"), updatedAt = o.optLong("updatedAt", System.currentTimeMillis())))
             }
         }
-        return FullSnapshot(habits, completions, events, transactions, settings, prefs, categories, notes)
+        fun <T> jsonList(key: String, make: (JSONObject) -> T): List<T> {
+            val arr = root.optJSONArray(key) ?: return emptyList()
+            return (0 until arr.length()).mapNotNull { i -> runCatching { make(arr.getJSONObject(i)) }.getOrNull() }
+        }
+        val cycles = jsonList("disciplineCycles") { o -> DisciplineCycleEntity(o.optString("cycleId"), o.optLong("startedAt"), o.optString("status", "ACTIVE"), o.optLong("completedAt"), o.optLong("grossPenalty")) }
+        val failures = jsonList("disciplineFailures") { o -> DisciplineFailureEntity(o.optString("eventId"), o.optLong("habitId"), o.optLong("epochDay"), o.optString("cycleId"), o.optBoolean("active", true), o.optLong("recordedAt")) }
+        val levels = jsonList("disciplineLevels") { o -> DisciplineLevelEventEntity(o.optString("eventId"), o.optString("cycleId"), o.optInt("level"), o.optInt("triggerCount"), o.optInt("triggerThreshold"), o.optLong("pointsDeducted"), o.optLong("occurredAt"), o.optString("triggerFailureIds"), o.optLong("reversedAt")) }
+        val tasks = jsonList("recoveryTasks") { o -> RecoveryTaskEntity(o.optString("taskId"), o.optString("cycleId"), o.optString("taskType"), o.optInt("durationMinutes"), o.optLong("assignedAt"), o.optLong("completedAt")) }
+        val co = root.optJSONObject("disciplineConfig")
+        val dconfig = co?.let { DisciplineConfigEntity(1, it.optString("thresholdsCsv", "2,4,6,9,12"), it.optString("deductionsCsv", "10,25,50,75,100"), it.optInt("studyMin",30), it.optInt("studyMax",60), it.optInt("walkMin",20), it.optInt("walkMax",45), it.optString("challengeTypesCsv", "STUDY,WALK,WORKSPACE,PLANNING")) }
+        return FullSnapshot(habits, completions, events, transactions, settings, prefs, categories, notes, cycles, failures, levels, tasks, dconfig)
     }
 
     private fun eventArrItem(arr: JSONArray, index: Int): JSONObject = arr.getJSONObject(index)

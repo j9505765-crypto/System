@@ -68,6 +68,12 @@ import com.system.habits.data.HomeViewMode
 import com.system.habits.data.ThemeMode
 import com.system.habits.data.CategoryEntity
 import com.system.habits.data.DayNoteEntity
+import com.system.habits.data.DisciplineConfigEntity
+import com.system.habits.data.DisciplineProtocol
+import com.system.habits.data.DisciplineCycleEntity
+import com.system.habits.data.DisciplineFailureEntity
+import com.system.habits.data.DisciplineLevelEventEntity
+import com.system.habits.data.RecoveryTaskEntity
 import com.system.habits.data.DashboardLayout
 import com.system.habits.widgets.WidgetUpdater
 import org.json.JSONArray
@@ -81,6 +87,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
 
 /** Points feedback shown only after the repository operation has persisted.
  * delta is the net points the action actually applied; isError means the save
@@ -132,6 +139,11 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
     val notes: StateFlow<List<DayNoteEntity>> = repo.notesFlow.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
     )
+    val disciplineCycles: StateFlow<List<DisciplineCycleEntity>> = repo.disciplineCyclesFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val disciplineFailures: StateFlow<List<DisciplineFailureEntity>> = repo.disciplineFailuresFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val disciplineLevels: StateFlow<List<DisciplineLevelEventEntity>> = repo.disciplineLevelsFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val recoveryTasks: StateFlow<List<RecoveryTaskEntity>> = repo.recoveryTasksFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val disciplineConfig: StateFlow<DisciplineConfigEntity?> = repo.disciplineConfigFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DisciplineConfigEntity())
 
     init {
         viewModelScope.launch {
@@ -243,6 +255,9 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
             repo.processPendingScoring()
         }
     }
+
+    fun completeRecoveryTask(taskId: String) { viewModelScope.launch { repo.completeRecoveryTask(taskId) } }
+    fun updateDisciplineConfig(config: DisciplineConfigEntity) { viewModelScope.launch { repo.updateDisciplineConfig(config) } }
 
     private fun habitById(): Map<Long, HabitEntity> = habits.value.associateBy { it.id }
 
@@ -625,6 +640,11 @@ fun SystemAppRoot(vm: SystemViewModel) {
     val balanceSettings by vm.balanceSettings.collectAsState()
     val categories by vm.categories.collectAsState()
     val notes by vm.notes.collectAsState()
+    val disciplineCycles by vm.disciplineCycles.collectAsState()
+    val disciplineFailures by vm.disciplineFailures.collectAsState()
+    val disciplineLevels by vm.disciplineLevels.collectAsState()
+    val recoveryTasks by vm.recoveryTasks.collectAsState()
+    val disciplineConfig by vm.disciplineConfig.collectAsState()
     val pointsFeedback by vm.pointsFeedback.collectAsState()
     val appReady by vm.appReady.collectAsState()
     val showOnboarding by vm.showOnboarding.collectAsState()
@@ -914,6 +934,16 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                 balance = balance,
                                 transactions = transactions,
                                 balanceSettings = balanceSettings,
+                                disciplineCycles = disciplineCycles,
+                                disciplineFailures = disciplineFailures,
+                                disciplineLevels = disciplineLevels,
+                                recoveryTasks = recoveryTasks,
+                                disciplineConfig = disciplineConfig ?: DisciplineConfigEntity(),
+                                onCompleteRecoveryTask = { vm.completeRecoveryTask(it) },
+                                onDisciplineConfigChange = { vm.updateDisciplineConfig(it) },
+                                scoreLast7 = DisciplineProtocol.performanceScore(habits, completions, LocalDate.now(), 7),
+                                scoreWeek = DisciplineProtocol.performanceScoreRange(habits, completions, weekRange(LocalDate.now()).first, LocalDate.now()),
+                                scoreMonth = DisciplineProtocol.performanceScoreRange(habits, completions, YearMonth.now().atDay(1), LocalDate.now()),
                                 onManualCorrection = { points, description -> vm.addManualCorrection(points, description) },
                                 onBack = { tab = MainTab.DASHBOARD },
                                 onOpenCalendar = { tab = MainTab.CALENDAR },

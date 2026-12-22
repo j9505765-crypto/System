@@ -21,6 +21,7 @@ enum class TransactionType {
     BAD_AVOIDANCE_REWARD,
     BAD_OCCURRENCE_PENALTY,
     AUTO_NEGATIVE_CHARGE,
+    DISCIPLINE_PENALTY,
     MANUAL_CORRECTION
 }
 
@@ -158,4 +159,59 @@ data class DayNoteEntity(
     @PrimaryKey val epochDay: Long,
     val note: String = "",
     val updatedAt: Long = System.currentTimeMillis()
+)
+
+/** Persisted overall-discipline history. Event IDs are deterministic/unique so rescans are idempotent. */
+@Entity(tableName = "discipline_cycles")
+data class DisciplineCycleEntity(
+    @PrimaryKey val cycleId: String,
+    val startedAt: Long,
+    val status: String = "ACTIVE",
+    val completedAt: Long = 0L,
+    val grossPenalty: Long = 0L
+)
+
+@Entity(tableName = "discipline_failures", indices = [Index("epochDay"), Index("active")])
+data class DisciplineFailureEntity(
+    @PrimaryKey val eventId: String,
+    val habitId: Long,
+    val epochDay: Long,
+    val cycleId: String,
+    val active: Boolean = true,
+    val recordedAt: Long
+)
+
+@Entity(tableName = "discipline_level_events")
+data class DisciplineLevelEventEntity(
+    @PrimaryKey val eventId: String,
+    val cycleId: String,
+    val level: Int,
+    val triggerCount: Int,
+    val triggerThreshold: Int,
+    val pointsDeducted: Long,
+    val occurredAt: Long,
+    val triggerFailureIds: String = "",
+    val reversedAt: Long = 0L
+)
+
+@Entity(tableName = "recovery_tasks", indices = [Index(value = ["cycleId", "taskType"], unique = true)])
+data class RecoveryTaskEntity(
+    @PrimaryKey val taskId: String,
+    val cycleId: String,
+    val taskType: String,
+    val durationMinutes: Int,
+    val assignedAt: Long,
+    val completedAt: Long = 0L
+)
+
+@Entity(tableName = "discipline_config")
+data class DisciplineConfigEntity(
+    @PrimaryKey val id: Int = 1,
+    val thresholdsCsv: String = "2,4,6,9,12",
+    val deductionsCsv: String = "10,25,50,75,100",
+    val studyMin: Int = 30,
+    val studyMax: Int = 60,
+    val walkMin: Int = 20,
+    val walkMax: Int = 45,
+    val challengeTypesCsv: String = "STUDY,WALK,WORKSPACE,PLANNING"
 )

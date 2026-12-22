@@ -69,10 +69,17 @@ import com.system.habits.data.DefaultSorting
 import com.system.habits.data.BalanceSettingsEntity
 import com.system.habits.data.BalanceTransactionEntity
 import com.system.habits.data.ThemeMode
+import com.system.habits.data.DisciplineConfigEntity
+import com.system.habits.data.DisciplineCycleEntity
+import com.system.habits.data.DisciplineFailureEntity
+import com.system.habits.data.DisciplineLevelEventEntity
+import com.system.habits.data.DisciplineProtocol
+import com.system.habits.data.RecoveryTaskEntity
+import java.time.LocalDate
 import java.util.Locale
 
 enum class SettingsTab(val label: String) {
-    BALANCE("Balance"), THEME("Theme"), EXPORT("Export data"), BEHAVIOUR("Behaviour"), NOTIFICATIONS("Notifications"), DATA("Data & Reset")
+    BALANCE("Balance"), THEME("Theme"), EXPORT("Export data"), BEHAVIOUR("Behaviour"), DISCIPLINE("Discipline"), NOTIFICATIONS("Notifications"), DATA("Data & Reset")
 }
 
 @Composable
@@ -105,7 +112,17 @@ fun SettingsScreen(
     onBack: (() -> Unit)? = null,
     onOpenCalendar: () -> Unit = {},
     initialTab: SettingsTab = SettingsTab.BALANCE,
-    onLoadSampleData: () -> Unit = {}
+    onLoadSampleData: () -> Unit = {},
+    disciplineCycles: List<DisciplineCycleEntity> = emptyList(),
+    disciplineFailures: List<DisciplineFailureEntity> = emptyList(),
+    disciplineLevels: List<DisciplineLevelEventEntity> = emptyList(),
+    recoveryTasks: List<RecoveryTaskEntity> = emptyList(),
+    disciplineConfig: DisciplineConfigEntity = DisciplineConfigEntity(),
+    onCompleteRecoveryTask: (String) -> Unit = {},
+    onDisciplineConfigChange: (DisciplineConfigEntity) -> Unit = {},
+    scoreLast7: com.system.habits.data.DisciplineScore = DisciplineProtocol.score(0, 0),
+    scoreWeek: com.system.habits.data.DisciplineScore = DisciplineProtocol.score(0, 0),
+    scoreMonth: com.system.habits.data.DisciplineScore = DisciplineProtocol.score(0, 0)
 ) {
     val context = LocalContext.current
     var statusMessage by remember { mutableStateOf<String?>(null) }
@@ -296,6 +313,18 @@ fun SettingsScreen(
                     RadioSettingRow(prefs.defaultSorting == DefaultSorting.STREAK, "Current streak", "Longest current streak first") { onSortingChange(DefaultSorting.STREAK) }
                 }
                 }
+                SettingsTab.DISCIPLINE -> DisciplineContent(
+                    cycles = disciplineCycles,
+                    failures = disciplineFailures,
+                    levels = disciplineLevels,
+                    tasks = recoveryTasks,
+                    config = disciplineConfig,
+                    scoreLast7 = scoreLast7,
+                    scoreWeek = scoreWeek,
+                    scoreMonth = scoreMonth,
+                    onCompleteTask = onCompleteRecoveryTask,
+                    onSaveConfig = onDisciplineConfigChange
+                )
                 SettingsTab.NOTIFICATIONS -> {
                 SettingsCard(title = "Notifications") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -463,4 +492,76 @@ private fun moveSection(parts: List<String>, section: String, target: Int): Stri
     val item = list.removeAt(from)
     list.add(to, item)
     return list.joinToString(",")
+}
+
+
+@Composable
+private fun DisciplineContent(
+    cycles: List<DisciplineCycleEntity>, failures: List<DisciplineFailureEntity>,
+    levels: List<DisciplineLevelEventEntity>, tasks: List<RecoveryTaskEntity>,
+    config: DisciplineConfigEntity, scoreLast7: com.system.habits.data.DisciplineScore,
+    scoreWeek: com.system.habits.data.DisciplineScore, scoreMonth: com.system.habits.data.DisciplineScore,
+    onCompleteTask: (String) -> Unit, onSaveConfig: (DisciplineConfigEntity) -> Unit
+) {
+    var thresholds by remember(config.thresholdsCsv) { mutableStateOf(config.thresholdsCsv) }
+    var deductions by remember(config.deductionsCsv) { mutableStateOf(config.deductionsCsv) }
+    var studyMin by remember(config.studyMin) { mutableStateOf(config.studyMin.toString()) }
+    var studyMax by remember(config.studyMax) { mutableStateOf(config.studyMax.toString()) }
+    var walkMin by remember(config.walkMin) { mutableStateOf(config.walkMin.toString()) }
+    var walkMax by remember(config.walkMax) { mutableStateOf(config.walkMax.toString()) }
+    var challengeTypes by remember(config.challengeTypesCsv) { mutableStateOf(config.challengeTypesCsv) }
+    var configError by remember { mutableStateOf<String?>(null) }
+    val activeCycle = cycles.firstOrNull { it.status == "ACTIVE" }
+    val cycleLevels = levels.filter { it.cycleId == activeCycle?.cycleId && it.reversedAt == 0L }
+    val inRecovery = cycleLevels.any { it.level == 5 }
+    val activeTasks = tasks.filter { it.cycleId == activeCycle?.cycleId }
+    val today = LocalDate.now().toEpochDay()
+    val rolling = failures.count { it.active && it.epochDay in (today - 6)..today }
+    SettingsCard(title = "Overall discipline") {
+        Text(if (inRecovery) "Recovery Mode active" else "Level ${cycleLevels.maxOfOrNull { it.level } ?: 0} · $rolling / 12 rolling failures", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        Text("7-day score: ${scoreLast7.percent?.let { "$it%" } ?: "Not enough data"} · ${scoreLast7.completed}/${scoreLast7.eligible} completed · ${scoreLast7.missed} missed", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("This week: ${scoreWeek.percent?.let { "$it%" } ?: "Not enough data"} (${scoreWeek.completed}/${scoreWeek.eligible}) · This month: ${scoreMonth.percent?.let { "$it%" } ?: "Not enough data"} (${scoreMonth.completed}/${scoreMonth.eligible})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Failures are unique, confirmed eligible missed occurrences across active good habits; paused, archived, skipped and future dates are excluded. Escalation uses each cycle’s rolling seven-day failures.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (inRecovery) SettingsCard(title = "Recovery plan") {
+        Text("Complete every task and let rolling failures fall below 12 to exit Recovery Mode. Tasks never add point debt.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        activeTasks.forEach { task ->
+            val title = when (task.taskType) { "STUDY" -> "Focused study · ${task.durationMinutes} min"; "WALK" -> "Comfortable walk · ${task.durationMinutes} min"; "WORKSPACE" -> "Organize workspace or room"; else -> "Review misses and plan tomorrow" }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title + if (task.completedAt > 0L) " · Done" else "", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
+                if (task.completedAt == 0L) OutlinedButton(onClick = { onCompleteTask(task.taskId) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Complete") }
+            }
+        }
+    }
+    SettingsCard(title = "Level thresholds and deductions") {
+        Text("Enter five comma-separated values in level order. Changes apply prospectively; past transactions and events stay unchanged. The cycle cap is 260 points.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(value = thresholds, onValueChange = { thresholds = it }, label = { Text("Triggers (failures)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = deductions, onValueChange = { deductions = it }, label = { Text("Deductions (points)") }, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = studyMin, onValueChange = { studyMin = it }, label = { Text("Study min") }, modifier = Modifier.weight(1f))
+            OutlinedTextField(value = studyMax, onValueChange = { studyMax = it }, label = { Text("Study max") }, modifier = Modifier.weight(1f))
+        }
+        OutlinedTextField(value = challengeTypes, onValueChange = { challengeTypes = it }, label = { Text("Recovery tasks (STUDY,WALK,WORKSPACE,PLANNING)") }, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = walkMin, onValueChange = { walkMin = it }, label = { Text("Walk min") }, modifier = Modifier.weight(1f))
+            OutlinedTextField(value = walkMax, onValueChange = { walkMax = it }, label = { Text("Walk max") }, modifier = Modifier.weight(1f))
+        }
+        configError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        Button(onClick = {
+            val t = thresholds.split(',').mapNotNull { it.trim().toIntOrNull() }
+            val d = deductions.split(',').mapNotNull { it.trim().toLongOrNull() }
+            val sm = studyMin.toIntOrNull(); val sx = studyMax.toIntOrNull(); val wm = walkMin.toIntOrNull(); val wx = walkMax.toIntOrNull()
+            val next = if (sm != null && sx != null && wm != null && wx != null) config.copy(thresholdsCsv = t.joinToString(","), deductionsCsv = d.joinToString(","), studyMin = sm, studyMax = sx, walkMin = wm, walkMax = wx, challengeTypesCsv = challengeTypes) else null
+            if (next == null || !DisciplineProtocol.validConfig(t, d) || sm !in 30..60 || sx !in (sm ?: 61)..60 || wm !in 20..45 || wx !in (wm ?: 46)..45) configError = "Use five increasing thresholds, five non-negative deductions, study 30–60 min and walk 20–45 min."
+            else { onSaveConfig(next); configError = "Settings saved for future events." }
+        }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Save discipline settings") }
+    }
+    SettingsCard(title = "Discipline history") {
+        if (levels.isEmpty()) Text("No levels triggered yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        levels.take(20).forEach { event ->
+            val rule = DisciplineProtocol.rules(config).firstOrNull { it.level == event.level }
+            Text("Level ${event.level} ${rule?.name ?: ""} · triggered at ${event.triggerCount} failures · −${event.pointsDeducted} points${if (event.reversedAt > 0L) " · corrected" else ""}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+        }
+        Text("${failures.count { it.active }} active failure records · ${cycles.count { it.status == "COMPLETED" }} completed cycles", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

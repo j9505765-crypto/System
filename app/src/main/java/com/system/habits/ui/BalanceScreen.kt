@@ -55,6 +55,7 @@ private fun transactionTypeLabel(type: TransactionType): String = when (type) {
     TransactionType.BAD_AVOIDANCE_REWARD -> "Avoidance reward"
     TransactionType.BAD_OCCURRENCE_PENALTY -> "Occurrence penalty"
     TransactionType.AUTO_NEGATIVE_CHARGE -> "Automatic charge"
+    TransactionType.DISCIPLINE_PENALTY -> "Discipline penalty"
     TransactionType.MANUAL_CORRECTION -> "Manual correction"
 }
 

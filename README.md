@@ -1,24 +1,27 @@
-# LevelUp — Personal Habit Tracker (Android v3.4.1)
+# LevelUp — Personal Habit Tracker (Android v3.7.0)
 
-LevelUp is a premium, completely local Android habit tracker built with
-Kotlin and Jetpack Compose. v3.4.1 is a corrections-only release on top of
-v3.4.0 in the same codebase: **same package `com.system.habits`**, same local data,
-same install. Upgrading keeps all habits, history, Balance,
-transactions, settings and reminders — no database schema change.
+LevelUp is a local Android habit tracker built with Kotlin and Jetpack Compose.
+Version 3.7.0 adds an offline, overall-discipline and recovery protocol while
+keeping the existing package `com.system.habits` and migrating local records
+in place.
 
-Package: `com.system.habits` · Version `3.4.1` (`versionCode 9`) · minSdk 26 · targetSdk 34
+Package: `com.system.habits` · Version `3.7.0` (`versionCode 15`) · minSdk 26 · targetSdk 34
 
-## What's new in v3.4.1
+## What's new in v3.7.0
 
-- **Corrections only — same v3.4.0 design, layout and functionality.**
-  Dark-mode text is brighter and comfortably readable everywhere (primary
-  and secondary text, labels, numbers/points, placeholders and disabled
-  controls), headings, titles, dialogs and the habit-form preview are
-  right-sized to balanced phone proportions, and the current Balance now
-  sits in a compact glass pill at the top-right of the shared header on
-  every main screen — always the live sum of saved transactions, updated
-  immediately on earn/deduct and correct after restart. The fixed points
-  engine, reminders, local-only data and package identity are unchanged.
+- **Overall discipline protocol.** Eligible missed scheduled occurrences across
+  habits feed one rolling seven-day count. The default levels trigger at 2, 4,
+  6, 9 and 12 failures, with deductions of 10, 25, 50, 75 and 100 points and
+  a 260-point maximum per cycle. Penalties use the existing Balance and its
+  transaction history; event IDs prevent duplicate charges.
+- **Recovery Mode.** Level 5 assigns configurable study, walking, workspace
+  and next-day planning tasks. Recovery ends only when every assigned task is
+  complete and the rolling failure count is below 12.
+- **Local history and settings.** Cycles, failures, level events, task status
+  and configuration are stored locally. Settings changes apply prospectively.
+  The webapp uses local browser storage; neither platform adds a cloud service.
+- **Existing visual design retained.** The new controls and status are integrated
+  into the existing screens and settings style.
 
 ## What's new in v3.4.0 (carried over)
 
@@ -207,14 +210,11 @@ Chosen patterns, and why:
 
 ## Data & migration
 
-Room database v3 migrates safely from v1/v2 (adds tracking types,
-categories, notes, schedule extensions). v3.2.0 and v3.3.0 make **no
-database schema change** (still Room v3): upgrading the v3.2.0 release
-only removes the old
-cloud-sync preference keys, stored GitHub secrets, cached safety-backup
-file and legacy backup job. Existing reminder fields are carried forward
-untouched. The package ID is unchanged, so this installs as an update
-with all local data intact.
+Room database v4 migrates safely from v3, adding local discipline cycles,
+failures, level history, recovery tasks and configuration. Earlier installs
+upgrade through the existing v1→v2→v3 migrations first. The package ID is
+unchanged, so v3.7.0 installs as an update with existing habits, Balance,
+transactions, reminders and history preserved.
 
 ## Build
 
@@ -243,8 +243,8 @@ distribution so it is installable; no production keystore is committed.
 
 ## LevelUp Web (browser)
 
-A standalone web version matching the v3.5.1 screens (compact sizing, fixed 64dp bottom bar) is in `webapp/`
+A standalone web version retaining the existing LevelUp layout is in `webapp/`
 (publish copy: `docs/index.html`, served by GitHub Pages from `/docs`).
-It keeps data only in the browser localStorage, uses the same points
-rules, and does not sync with this Android app — see `webapp/README.md`.
+It keeps data only in browser localStorage, includes the offline discipline
+settings, and does not sync with this Android app — see `webapp/README.md`.
 

@@ -13,9 +13,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BalanceTransactionEntity::class,
         BalanceSettingsEntity::class,
         CategoryEntity::class,
-        DayNoteEntity::class
+        DayNoteEntity::class,
+        DisciplineCycleEntity::class,
+        DisciplineFailureEntity::class,
+        DisciplineLevelEventEntity::class,
+        RecoveryTaskEntity::class,
+        DisciplineConfigEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -25,8 +30,22 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun balanceDao(): BalanceDao
     abstract fun categoryDao(): CategoryDao
     abstract fun dayNoteDao(): DayNoteDao
+    abstract fun disciplineDao(): DisciplineDao
 
     companion object {
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS discipline_cycles (cycleId TEXT NOT NULL PRIMARY KEY, startedAt INTEGER NOT NULL, status TEXT NOT NULL, completedAt INTEGER NOT NULL, grossPenalty INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS discipline_failures (eventId TEXT NOT NULL PRIMARY KEY, habitId INTEGER NOT NULL, epochDay INTEGER NOT NULL, cycleId TEXT NOT NULL, active INTEGER NOT NULL, recordedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_discipline_failures_epochDay ON discipline_failures(epochDay)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_discipline_failures_active ON discipline_failures(active)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS discipline_level_events (eventId TEXT NOT NULL PRIMARY KEY, cycleId TEXT NOT NULL, level INTEGER NOT NULL, triggerCount INTEGER NOT NULL, triggerThreshold INTEGER NOT NULL, pointsDeducted INTEGER NOT NULL, occurredAt INTEGER NOT NULL, triggerFailureIds TEXT NOT NULL, reversedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS recovery_tasks (taskId TEXT NOT NULL PRIMARY KEY, cycleId TEXT NOT NULL, taskType TEXT NOT NULL, durationMinutes INTEGER NOT NULL, assignedAt INTEGER NOT NULL, completedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_recovery_tasks_cycleId_taskType ON recovery_tasks(cycleId, taskType)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS discipline_config (id INTEGER NOT NULL PRIMARY KEY, thresholdsCsv TEXT NOT NULL, deductionsCsv TEXT NOT NULL, studyMin INTEGER NOT NULL, studyMax INTEGER NOT NULL, walkMin INTEGER NOT NULL, walkMax INTEGER NOT NULL, challengeTypesCsv TEXT NOT NULL)")
+                db.execSQL("INSERT OR IGNORE INTO discipline_config (id, thresholdsCsv, deductionsCsv, studyMin, studyMax, walkMin, walkMax, challengeTypesCsv) VALUES (1, '2,4,6,9,12', '10,25,50,75,100', 30, 60, 20, 45, 'STUDY,WALK,WORKSPACE,PLANNING')")
+            }
+        }
         val MIGRATION_2_3: Migration = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 // V3 habit fields; existing reminder fields untouched.

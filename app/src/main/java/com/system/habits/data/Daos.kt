@@ -192,3 +192,34 @@ interface DayNoteDao {
     @Query("DELETE FROM day_notes")
     suspend fun deleteAll()
 }
+
+@Dao
+interface DisciplineDao {
+    @Query("SELECT * FROM discipline_cycles ORDER BY startedAt DESC") fun observeCycles(): Flow<List<DisciplineCycleEntity>>
+    @Query("SELECT * FROM discipline_cycles ORDER BY startedAt DESC") suspend fun listCycles(): List<DisciplineCycleEntity>
+    @Query("SELECT * FROM discipline_cycles WHERE status = 'ACTIVE' ORDER BY startedAt DESC LIMIT 1") suspend fun activeCycle(): DisciplineCycleEntity?
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertCycle(cycle: DisciplineCycleEntity): Long
+    @Update suspend fun updateCycle(cycle: DisciplineCycleEntity)
+    @Query("SELECT * FROM discipline_failures ORDER BY epochDay DESC") fun observeFailures(): Flow<List<DisciplineFailureEntity>>
+    @Query("SELECT * FROM discipline_failures ORDER BY epochDay DESC") suspend fun listFailures(): List<DisciplineFailureEntity>
+    @Query("SELECT * FROM discipline_failures WHERE eventId = :eventId") suspend fun failure(eventId: String): DisciplineFailureEntity?
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertFailure(event: DisciplineFailureEntity): Long
+    @Update suspend fun updateFailure(event: DisciplineFailureEntity)
+    @Query("SELECT * FROM discipline_level_events ORDER BY occurredAt DESC") fun observeLevels(): Flow<List<DisciplineLevelEventEntity>>
+    @Query("SELECT * FROM discipline_level_events ORDER BY occurredAt DESC") suspend fun listLevels(): List<DisciplineLevelEventEntity>
+    @Query("SELECT * FROM discipline_level_events WHERE eventId = :eventId") suspend fun levelEvent(eventId: String): DisciplineLevelEventEntity?
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertLevel(event: DisciplineLevelEventEntity): Long
+    @Update suspend fun updateLevel(event: DisciplineLevelEventEntity)
+    @Query("SELECT * FROM recovery_tasks ORDER BY assignedAt DESC") fun observeTasks(): Flow<List<RecoveryTaskEntity>>
+    @Query("SELECT * FROM recovery_tasks WHERE cycleId = :cycleId ORDER BY assignedAt ASC") suspend fun tasksForCycle(cycleId: String): List<RecoveryTaskEntity>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertTask(task: RecoveryTaskEntity): Long
+    @Update suspend fun updateTask(task: RecoveryTaskEntity)
+    @Query("SELECT * FROM discipline_config WHERE id = 1") fun observeConfig(): Flow<DisciplineConfigEntity?>
+    @Query("SELECT * FROM discipline_config WHERE id = 1") suspend fun getConfig(): DisciplineConfigEntity?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveConfig(config: DisciplineConfigEntity)
+    @Query("DELETE FROM discipline_cycles") suspend fun deleteCycles()
+    @Query("DELETE FROM discipline_failures") suspend fun deleteFailures()
+    @Query("DELETE FROM discipline_level_events") suspend fun deleteLevels()
+    @Query("DELETE FROM recovery_tasks") suspend fun deleteTasks()
+    @Query("DELETE FROM discipline_config") suspend fun deleteConfig()
+}

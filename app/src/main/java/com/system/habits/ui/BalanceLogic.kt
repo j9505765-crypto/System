@@ -85,22 +85,43 @@ object BalanceLogic {
      * Fully-ended weeks before the current week whose completion count is below target.
      * Returns week-start dates.
      */
-    fun missedWeeksForWeeklyGood(habit: HabitEntity, completed: Set<LocalDate>, today: LocalDate): List<LocalDate> {
+    fun missedWeeksForWeeklyGood(
+        habit: HabitEntity,
+        completed: Set<LocalDate>,
+        today: LocalDate,
+        skipped: Set<Long> = emptySet()
+    ): List<LocalDate> {
         if (!habit.isGood() || habit.schedule() != com.system.habits.data.ScheduleType.WEEKLY) return emptyList()
         val start = maxOf(scoringStartDate(habit), createdDate(habit))
-        val target = habit.weeklyTarget.coerceIn(1, 7)
         var weekStart = weekRange(start).first
         val currentWeekStart = weekRange(today).first
         val out = mutableListOf<LocalDate>()
         while (weekStart.isBefore(currentWeekStart)) {
             val weekEnd = weekStart.plusDays(6)
             if (!weekEnd.isBefore(start) && !weekEnd.isAfter(today.minusDays(1))) {
-                val count = completionsInPeriod(completed, weekStart, weekEnd)
-                if (count < target) out.add(weekStart)
+                if (weeklyMissedCount(habit, weekStart, completed, skipped) > 0) out.add(weekStart)
             }
             weekStart = weekStart.plusWeeks(1)
         }
         return out
+    }
+
+    /** Remaining weekly target after eligible completions and explicitly skipped occurrences. */
+    fun weeklyMissedCount(
+        habit: HabitEntity,
+        weekStart: LocalDate,
+        completed: Set<LocalDate>,
+        skipped: Set<Long>
+    ): Int {
+        val weekEnd = weekStart.plusDays(6)
+        val activeStart = maxOf(scoringStartDate(habit), effectiveStart(habit))
+        val activeEnd = if (habit.endEpochDay > 0) LocalDate.ofEpochDay(habit.endEpochDay) else weekEnd
+        val from = maxOf(weekStart, activeStart)
+        val to = minOf(weekEnd, activeEnd)
+        if (to.isBefore(from)) return 0
+        val completions = completionsInPeriod(completed, from, to)
+        val skippedCount = skipped.count { it in from.toEpochDay()..to.toEpochDay() }
+        return (habit.weeklyTarget.coerceIn(1, 7) - completions - skippedCount).coerceAtLeast(0)
     }
 
     fun shouldPenalizeOccurrence(

@@ -224,6 +224,7 @@ function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 function freshState(seeded){
  return {version:1,seeded:!!seeded,sampleDataLoaded:false,onboardingSeen:false,habits:[],completions:{},events:[],transactions:[],categories:[{id:1,name:"General",hex:"#2196F3"}],
   settings:{chargeAmount:25,intervalMillis:86400000,lastProcessedTimestamp:0,nextChargeTimestamp:0,processingStartEpochDay:0,homeMode:"wide",sortMode:"manual",darkMode:true,graceDays:0},
+  discipline:{cycles:[],failures:[],levels:[],tasks:[],config:{thresholds:[2,4,6,9,12],deductions:[10,25,50,75,100],studyMin:30,studyMax:60,walkMin:20,walkMax:45,challengeTypes:["STUDY","WALK","WORKSPACE","PLANNING"]}},
   nextHabitId:1,nextEventId:1,nextTxId:1,nextCategoryId:2};
 }
 let __freshSeeded=false;
@@ -262,7 +263,7 @@ function seedState(){return state;}
 let state;
 function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(state));}catch(e){}}
 function load(){
- try{const raw=localStorage.getItem(LS_KEY);if(raw){const p=JSON.parse(raw);if(p&&p.version===1&&Array.isArray(p.habits)){if(typeof p.sampleDataLoaded!=="boolean")p.sampleDataLoaded=false;if(typeof p.onboardingSeen!=="boolean")p.onboardingSeen=false;return p;}}}catch(e){}
+ try{const raw=localStorage.getItem(LS_KEY);if(raw){const p=JSON.parse(raw);if(p&&p.version===1&&Array.isArray(p.habits)){if(typeof p.sampleDataLoaded!=="boolean")p.sampleDataLoaded=false;if(typeof p.onboardingSeen!=="boolean")p.onboardingSeen=false;if(!p.discipline)p.discipline=freshState(true).discipline;else{p.discipline=Object.assign(freshState(true).discipline,p.discipline);p.discipline.config=Object.assign(freshState(true).discipline.config,p.discipline.config||{});if(!Array.isArray(p.discipline.cycles))p.discipline.cycles=[];if(!Array.isArray(p.discipline.failures))p.discipline.failures=[];if(!Array.isArray(p.discipline.levels))p.discipline.levels=[];if(!Array.isArray(p.discipline.tasks))p.discipline.tasks=[];if(!Array.isArray(p.discipline.config.challengeTypes))p.discipline.config.challengeTypes=["STUDY","WALK","WORKSPACE","PLANNING"];}return p;}}}catch(e){}
  state=freshState(true);__freshSeeded=true;loadSampleDataInternal();state.sampleDataLoaded=true;save();return state;
 }
 state=load();
@@ -355,6 +356,7 @@ function setCompleted(hid,ed,completed){
   processPending();save();return delta;
  }
  if(completed){
+  retractDisciplineFailure(hid,ed);
   const existing=getComp(hid,ed);
   if(!existing){state.completions[compKey(hid,ed)]={habitId:hid,epochDay:ed,status:"DONE",value:0,completedAt:now};}
   else if(existing.status==="SKIPPED"){existing.status="DONE";existing.value=0;existing.completedAt=now;}
@@ -424,7 +426,7 @@ function setValueLocked(h,ed,newValue,existing,now){
   const tx=appendTx({referenceKey:ref,type:"GOOD_COMPLETION_REWARD",habitId:h.id,habitName:h.name,points:delta,epochDay:ed,occurredAt:now,description:h.name+(delta>0?" completed ("+value+")":" value corrected ("+value+")")});
   if(tx)applied+=tx.points;
  }
- if(value>0&&h.targetValue>0&&value>=h.targetValue)applied+=applyLateMissedReversal(h,ed,now);
+ if(value>0&&h.targetValue>0&&value>=h.targetValue){retractDisciplineFailure(h.id,ed);applied+=applyLateMissedReversal(h,ed,now);}
  return applied;
 }
 function setValue(hid,ed,val){const h=habitById(hid);if(!h)return 0;const d=setValueLocked(h,ed,val,getComp(hid,ed),Date.now());processPending();save();return d;}
@@ -462,6 +464,25 @@ function undoOccurrence(hid,ed){
  state.events=state.events.filter(function(e){return e.id!==latest.id;});save();return applied;
 }
 
+/* ---- overall discipline: local, deterministic and idempotent ---- */
+function disciplineActiveCycle(){return state.discipline.cycles.find(function(c){return c.status==="ACTIVE";})||null;}
+function ensureDisciplineCycle(){let c=disciplineActiveCycle();if(!c){c={id:"cycle-"+Date.now()+"-"+Math.random().toString(36).slice(2),startedAt:Date.now(),status:"ACTIVE",completedAt:0,grossPenalty:0};state.discipline.cycles.push(c);}return c;}
+function disciplineEligibleFailure(f){const h=habitById(f.habitId);if(!h||!isGood(h)||h.archived||h.paused)return false;if(f.epochDay<scoringStartEd(h)||f.epochDay>todayEpoch()-1)return false;if(h.scheduleType==="WEEKLY"&&String(f.id).indexOf("missed-week:")===0)return true;return isScheduledOn(h,f.epochDay,skippedSet(h.id));}
+function disciplineRollingFailures(){const from=todayEpoch()-6,to=todayEpoch();return state.discipline.failures.filter(function(f){return f.active&&f.epochDay>=from&&f.epochDay<=to&&disciplineEligibleFailure(f);});}
+function disciplineLevelRules(){const c=state.discipline.config;const valid=Array.isArray(c.thresholds)&&c.thresholds.length===5&&c.thresholds.every(function(x){return Number.isInteger(x)&&x>0;})&&c.thresholds.every(function(x,i){return i===0||c.thresholds[i-1]<x;})&&Array.isArray(c.deductions)&&c.deductions.length===5&&c.deductions.every(function(x){return Number.isFinite(x)&&x>=0;});const t=valid?c.thresholds:[2,4,6,9,12],d=valid?c.deductions:[10,25,50,75,100];return ["Warning","Discipline","Serious","Critical","Recovery"].map(function(name,i){return {level:i+1,name:name,threshold:t[i],deduction:d[i]};});}
+function disciplineScoreRange(from,to){let total=0,done=0;state.habits.filter(function(h){return !h.archived&&!h.paused;}).forEach(function(h){const skip=skippedSet(h.id),completed=doneEpochs(h,true);if(h.scheduleType==="WEEKLY"){let ws=weekStartEd(from),endWeek=weekStartEd(to),target=clamp(h.weeklyTarget||1,1,7);for(;ws<=endWeek;ws+=7){let rangeStart=Math.max(ws,from),rangeEnd=Math.min(ws+6,to),has=false;for(let ed=rangeStart;ed<=rangeEnd;ed++){if(ed>=effectiveStartEd(h)&&(h.endEpochDay===0||ed<=h.endEpochDay)&&!skip.has(ed)){has=true;break;}}if(has){let validStart=Math.max(rangeStart,effectiveStartEd(h)),validEnd=Math.min(rangeEnd,h.endEpochDay>0?h.endEpochDay:rangeEnd),skipped=0;skip.forEach(function(ed){if(ed>=validStart&&ed<=validEnd)skipped++;});let adjusted=Math.max(0,target-skipped),n=0;completed.forEach(function(ed){if(ed>=validStart&&ed<=validEnd)n++;});total+=adjusted;done+=Math.min(adjusted,n);}}}else{const a=Math.max(from,effectiveStartEd(h)),b=Math.min(to,h.endEpochDay>0?h.endEpochDay:to);if(a<=b){const list=scheduledDays(h,a,b,skip);total+=list.length;list.forEach(function(ed){if(completed.has(ed))done++;});}}});return {eligible:total,completed:done,missed:total-done,percent:total>0?Math.floor(done*100/total):null};}
+function disciplineScore(days){const to=todayEpoch();return disciplineScoreRange(to-(Math.max(1,days)-1),to);}
+function maybeExitDisciplineRecovery(){const c=disciplineActiveCycle();if(!c)return;const recovery=state.discipline.levels.some(function(e){return e.cycleId===c.id&&e.level===5;});if(!recovery)return;const tasks=state.discipline.tasks.filter(function(t){return t.cycleId===c.id;});if(tasks.length&&tasks.every(function(t){return t.completedAt>0;})&&disciplineRollingFailures().length<12){c.status="COMPLETED";c.completedAt=Date.now();ensureDisciplineCycle();}}
+function retractDisciplineFailure(hid,ed){const h=habitById(hid),changed=[];if(h&&h.scheduleType==="WEEKLY"){const ws=weekStartEd(ed),candidates=state.discipline.failures.filter(function(f){return f.active&&f.habitId===hid&&String(f.id).indexOf("missed-week:"+hid+":"+ws+":")===0;}).sort(function(a,b){return Number(String(b.id).split(":").pop())-Number(String(a.id).split(":").pop());});if(candidates.length){candidates[0].active=false;changed.push(candidates[0].id);}}else state.discipline.failures.forEach(function(f){if(f.active&&f.habitId===hid&&f.epochDay===ed){f.active=false;changed.push(f.id);}});if(!changed.length)return;state.discipline.levels.forEach(function(e){if(e.reversedAt||!e.pointsDeducted)return;const refs=String(e.triggerFailureIds||"").split(",");if(disciplineRollingFailures().filter(function(f){return f.cycleId===e.cycleId;}).length<e.triggerThreshold&&refs.some(function(x){return changed.indexOf(x)>=0;})){appendTx({referenceKey:"discipline-reversal:"+e.id,type:"MANUAL_CORRECTION",habitId:null,habitName:"",points:e.pointsDeducted,epochDay:todayEpoch(),occurredAt:Date.now(),description:"Correction: reverse Level "+e.level+" discipline deduction"});e.reversedAt=Date.now();}});maybeExitDisciplineRecovery();}
+function recordDisciplineFailure(id,hid,ed){let f=state.discipline.failures.find(function(x){return x.id===id;});if(!f){const c=ensureDisciplineCycle();f={id:id,habitId:hid,epochDay:ed,cycleId:c.id,active:true,recordedAt:Date.now()};state.discipline.failures.push(f);}else if(!f.active)f.active=true;const c=disciplineActiveCycle();if(!c)return;const window=disciplineRollingFailures(),count=window.filter(function(x){return x.cycleId===c.id;}).length;const rules=disciplineLevelRules();for(let i=0;i<rules.length;i++){const r=rules[i];if(count<r.threshold||state.discipline.levels.some(function(x){return x.cycleId===c.id&&x.level===r.level;}))continue;const deduction=Math.min(r.deduction,Math.max(0,260-(c.grossPenalty||0)));const id2=c.id+":level:"+r.level;const e={id:id2,cycleId:c.id,level:r.level,triggerCount:count,triggerThreshold:r.threshold,pointsDeducted:deduction,occurredAt:Date.now(),triggerFailureIds:window.filter(function(x){return x.cycleId===c.id;}).map(function(x){return x.id;}).sort().join(","),reversedAt:0};state.discipline.levels.push(e);if(deduction>0)appendTx({referenceKey:"discipline:"+id2,type:"DISCIPLINE_PENALTY",habitId:null,habitName:"",points:-deduction,epochDay:ed,occurredAt:e.occurredAt,description:"Level "+r.level+" — "+r.name+" ("+count+" rolling failures; cycle "+c.id+")"});c.grossPenalty=(c.grossPenalty||0)+deduction;if(r.level===5){const cfg=state.discipline.config;(cfg.challengeTypes||["STUDY","WALK","WORKSPACE","PLANNING"]).map(function(type){return [type,type==="STUDY"?(cfg.studyMin||30):type==="WALK"?(cfg.walkMin||20):0];}).forEach(function(x){if(!state.discipline.tasks.some(function(t){return t.cycleId===c.id&&t.type===x[0];}))state.discipline.tasks.push({id:c.id+":"+x[0],cycleId:c.id,type:x[0],durationMinutes:x[1],assignedAt:Date.now(),completedAt:0});});}}
+}
+function completeDisciplineTask(taskId){const t=state.discipline.tasks.find(function(x){return x.id===taskId;});if(!t||t.completedAt)return false;t.completedAt=Date.now();maybeExitDisciplineRecovery();save();render();return true;}
+function saveDisciplineConfig(){const t=$("discThresholds").value.split(",").map(function(x){return Number(x.trim());}),d=$("discDeductions").value.split(",").map(function(x){return Number(x.trim());}),sm=Number($("discStudyMin").value),sx=Number($("discStudyMax").value),wm=Number($("discWalkMin").value),wx=Number($("discWalkMax").value),ct=$("discChallengeTypes").value.split(",").map(function(x){return x.trim().toUpperCase();}).filter(Boolean);const ok=t.length===5&&t.every(Number.isInteger)&&t.every(function(x,i){return x>0&&(i===0||t[i-1]<x);})&&d.length===5&&d.every(function(x){return Number.isFinite(x)&&x>=0;})&&sm>=30&&sm<=sx&&sx<=60&&wm>=20&&wm<=wx&&wx<=45&&ct.length>0&&ct.every(function(x){return ["STUDY","WALK","WORKSPACE","PLANNING"].includes(x);})&&new Set(ct).size===ct.length;if(!ok){showToast("Use increasing thresholds, non-negative deductions and safe duration ranges");return;}state.discipline.config={thresholds:t,deductions:d,studyMin:sm,studyMax:sx,walkMin:wm,walkMax:wx,challengeTypes:ct};save();render();showToast("Discipline settings saved for future events");}
+function renderDisciplineHTML(){const cycle=disciplineActiveCycle(),levels=state.discipline.levels.slice().sort(function(a,b){return b.occurredAt-a.occurredAt;}),tasks=state.discipline.tasks.filter(function(t){return cycle&&t.cycleId===cycle.id;}),rolling=disciplineRollingFailures().length,rules=disciplineLevelRules(),cfg=state.discipline.config,s7=disciplineScore(7),sw=disciplineScore(todayEpoch()-weekStartEd(todayEpoch())+1),sm=disciplineScoreRange(epochOf(new Date().getFullYear(),new Date().getMonth()+1,1),todayEpoch());let h='<div class="card" style="margin-top:8px;padding:16px"><div style="font-weight:850;font-size:16px">'+(levels.some(function(e){return e.cycleId===cycle?.id&&e.level===5;})?"Recovery Mode active":"Level "+(levels.filter(function(e){return e.cycleId===cycle?.id&&!e.reversedAt;}).reduce(function(m,e){return Math.max(m,e.level);},0))+" · "+rolling+" / 12 rolling failures")+'</div><div class="hint">7-day score: '+(s7.percent===null?"Not enough data":s7.percent+"%")+' · '+s7.completed+'/'+s7.eligible+' completed · '+s7.missed+' missed</div><div class="hint">Weekly: '+(sw.percent===null?"Not enough data":sw.percent+"%")+' · Monthly: '+(sm.percent===null?"Not enough data":sm.percent+"%")+'</div><div class="hint">Unique eligible missed good-habit occurrences; scheduled days only, with skip/grace respected. Future, archived and paused habits do not count.</div></div>';
+if(tasks.length){h+='<div class="card" style="padding:16px;margin-top:12px"><div style="font-weight:800">Recovery plan</div><div class="hint">Finish every task and let rolling failures fall below 12. No task adds points debt.</div>';tasks.forEach(function(t){const names={STUDY:"Focused study",WALK:"Comfortable walk",WORKSPACE:"Organize workspace or room",PLANNING:"Review misses and plan tomorrow"};h+='<div class="setrow"><span>'+names[t.type]+(t.durationMinutes?" · "+t.durationMinutes+" min":"")+'</span>'+(t.completedAt?'<span class="hsub" style="margin-left:auto">Done</span>':'<button class="smallbtn" style="margin-left:auto" onclick="completeDisciplineTask(&quot;'+esc(t.id)+'&quot;)">Complete</button>')+'</div>';});h+='</div>';}
+h+='<div class="card" style="padding:16px;margin-top:12px"><div style="font-weight:800">Level thresholds and deductions</div><div class="hint">Five values in level order; changes are prospective. Penalties are capped at 260 points per cycle.</div><div class="flabel">Triggers</div><input id="discThresholds" class="field" value="'+esc(cfg.thresholds.join(","))+'"><div class="flabel">Deductions</div><input id="discDeductions" class="field" value="'+esc(cfg.deductions.join(","))+'"><div class="flabel">Recovery tasks (comma-separated: STUDY,WALK,WORKSPACE,PLANNING)</div><input id="discChallengeTypes" class="field" value="'+esc((cfg.challengeTypes||[]).join(","))+'"><div class="flabel">Study duration min / max</div><div style="display:flex;gap:8px"><input id="discStudyMin" class="field" type="number" value="'+cfg.studyMin+'"><input id="discStudyMax" class="field" type="number" value="'+cfg.studyMax+'"></div><div class="flabel">Walk duration min / max</div><div style="display:flex;gap:8px"><input id="discWalkMin" class="field" type="number" value="'+cfg.walkMin+'"><input id="discWalkMax" class="field" type="number" value="'+cfg.walkMax+'"></div><button class="bigbtn" onclick="saveDisciplineConfig()">Save discipline settings</button></div>';
+h+='<div class="card" style="padding:16px;margin-top:12px"><div style="font-weight:800">Discipline history</div>';if(!levels.length)h+='<div class="hint">No levels triggered yet.</div>';levels.slice(0,25).forEach(function(e){const r=rules[e.level-1];h+='<div class="setrow"><span>Level '+e.level+' '+(r?r.name:"")+' · '+e.triggerCount+' failures · −'+e.pointsDeducted+' pts'+(e.reversedAt?" · corrected":"")+'</span></div>';});h+='<div class="hint">'+state.discipline.failures.filter(function(f){return f.active;}).length+' active failures · '+state.discipline.cycles.filter(function(c){return c.status==="COMPLETED";}).length+' completed cycles</div></div>';return h;}
+
 /* ---- missed penalties + negative auto charges (run on load & after actions) ---- */
 function processMissed(){
  const t=todayEpoch();const grace=state.settings.graceDays||0;
@@ -474,8 +495,11 @@ function processMissed(){
    while(ws<curWs){
     const we=ws+6;
     if(!(we<start0)&&!(we>t-1)){
-     let cnt=0;doneSet.forEach(function(ed){if(ed>=ws&&ed<=we)cnt++;});
-     if(cnt<target&&(h.missedPenalty||0)!==0){
+     const validStart=Math.max(ws,start0),validEnd=Math.min(we,h.endEpochDay>0?h.endEpochDay:we);
+     let cnt=0,skipped=0;doneSet.forEach(function(ed){if(ed>=validStart&&ed<=validEnd)cnt++;});skip.forEach(function(ed){if(ed>=validStart&&ed<=validEnd)skipped++;});
+     const missedCount=Math.max(0,target-cnt-skipped);
+     if(missedCount>0){for(let i=0;i<missedCount;i++)recordDisciplineFailure("missed-week:"+h.id+":"+ws+":"+i,h.id,we);}
+     if(missedCount>0&&(h.missedPenalty||0)!==0){
       appendTx({referenceKey:"good-missed-week:"+h.id+":"+ws,type:"GOOD_MISSED_PENALTY",habitId:h.id,habitName:h.name,points:-Math.max(0,h.missedPenalty||0),epochDay:we,occurredAt:Date.now(),description:h.name+" missed this week"});
      }
     }
@@ -486,6 +510,7 @@ function processMissed(){
    for(let ed=start0;ed<=end;ed++){
     if(!isScheduledOn(h,ed,skip))continue;
     if(doneSet.has(ed))continue;
+    recordDisciplineFailure("missed:"+h.id+":"+ed,h.id,ed);
     if((h.missedPenalty||0)===0)continue;
     appendTx({referenceKey:"good-missed:"+h.id+":"+ed,type:"GOOD_MISSED_PENALTY",habitId:h.id,habitName:h.name,points:-Math.max(0,h.missedPenalty||0),epochDay:ed,occurredAt:Date.now(),description:h.name+" missed"});
    }
@@ -1370,12 +1395,12 @@ function renderGraph(){
 
 /* ---- SETTINGS & sub-screens ---- */
 function txLabel(type){
- const m={GOOD_COMPLETION_REWARD:"Good habit reward",GOOD_MISSED_PENALTY:"Missed penalty",BAD_AVOIDANCE_REWARD:"Avoidance reward",BAD_OCCURRENCE_PENALTY:"Occurrence penalty",AUTO_NEGATIVE_CHARGE:"Automatic negative-balance charge",MANUAL_CORRECTION:"Manual correction"};
+ const m={GOOD_COMPLETION_REWARD:"Good habit reward",GOOD_MISSED_PENALTY:"Missed penalty",BAD_AVOIDANCE_REWARD:"Avoidance reward",BAD_OCCURRENCE_PENALTY:"Occurrence penalty",AUTO_NEGATIVE_CHARGE:"Automatic negative-balance charge",DISCIPLINE_PENALTY:"Discipline penalty",MANUAL_CORRECTION:"Manual correction"};
  return m[type]||type;
 }
 function renderSettings(){
  let h=topbarHTML(backBtnHTML("goHome()"),"Settings","");
- const tabs=[["balance","Balance"],["theme","Theme"],["export","Export data"],["behaviour","Behaviour"],["notifications","Notifications"],["data","Data & Reset"]];
+ const tabs=[["balance","Balance"],["theme","Theme"],["export","Export data"],["behaviour","Behaviour"],["discipline","Discipline"],["notifications","Notifications"],["data","Data & Reset"]];
  h+='<div class="stabrow">';
  tabs.forEach(function(tb){h+='<button class="stab'+(settingsTabEd===tb[0]?" sel":"")+'" onclick="setSettingsTab(\''+tb[0]+'\')" aria-label="'+tb[1]+'">'+tb[1]+'</button>';});
  h+='</div>';
@@ -1383,6 +1408,7 @@ function renderSettings(){
  else if(settingsTabEd==="theme")h+=settingsThemeHTML();
  else if(settingsTabEd==="export")h+=settingsExportHTML();
  else if(settingsTabEd==="behaviour")h+=settingsBehaviourHTML();
+ else if(settingsTabEd==="discipline")h+=renderDisciplineHTML();
  else if(settingsTabEd==="notifications")h+=settingsNotificationsHTML();
  else h+=settingsDataHTML();
  return h;
@@ -1792,7 +1818,7 @@ function saveHabit(){
  habit.reminderEnabled=!!form.reminderEnabled;habit.reminderMinutes=clamp(parseInt(form.reminderMinutes,10)||450,0,1439);
  habit.paused=!!form.paused;habit.startEpochDay=form.startEpochDay||0;habit.endEpochDay=form.endEpochDay||0;
  if(!habit.scoringStartEpochDay)habit.scoringStartEpochDay=todayEpoch();
- if(existing){const i=state.habits.findIndex(function(x){return x.id===existing.id;});state.habits[i]=habit;}
+ if(existing){if(existing.paused&&!habit.paused)habit.scoringStartEpochDay=Math.max(habit.scoringStartEpochDay||0,todayEpoch());const i=state.habits.findIndex(function(x){return x.id===existing.id;});state.habits[i]=habit;}
  else state.habits.push(habit);
  processPending();save();
  const savedId=habit.id;const wasEdit=!!existing;

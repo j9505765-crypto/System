@@ -210,13 +210,14 @@ class HabitEngineTest {
         val id = goodHabit(reward = 20, missed = 10, createdDaysAgo = 2, scoringDaysAgo = 2)
         runBlocking { repo.processGoodMissed(today) }
         runBlocking { repo.processGoodMissed(today) }
-        assertEquals(-20L, balance())
+        assertEquals(-30L, balance()) // two habit misses plus the Level 1 escalation
         assertEquals(2, txs().count { it.habitId == id && it.type == TransactionType.GOOD_MISSED_PENALTY.name })
-
         // Completing a missed day late pays the reward and reverses that day's penalty exactly once.
         val lateDelta = runBlocking { repo.setCompleted(id, today.minusDays(2), true) }
-        assertEquals(30L, lateDelta)
+        assertEquals(30L, lateDelta) // reward and habit-penalty reversal; discipline correction is a separate ledger entry
         assertEquals(10L, balance())
+        assertEquals(1, txs().count { it.referenceKey.startsWith("discipline-reversal:") && it.points == 10L })
+        assertTrue(runBlocking { repo.disciplineLevelsFlow.first() }.single().reversedAt > 0L)
         val again = runBlocking { repo.setCompleted(id, today.minusDays(2), true) }
         assertEquals(0L, again)
         assertEquals(10L, balance())
@@ -287,6 +288,24 @@ class HabitEngineTest {
         val secondLate = runBlocking { repo.setCompleted(id, lastMonday.plusDays(3), true) }
         assertEquals(20L, secondLate) // reward only; reversal already applied
         assertEquals(40L, balance())
+    }
+
+    @Test
+    fun weeklySkipAdjustsDisciplineDeficitAndSundaySkipDoesNotHideRemainingFailure() {
+        val today = LocalDate.now()
+        val lastMonday = weekRange(today).first.minusWeeks(1)
+        val sunday = lastMonday.plusDays(6)
+        val createdAgo = today.toEpochDay() - lastMonday.toEpochDay()
+        val id = goodHabit(schedule = ScheduleType.WEEKLY, weeklyTarget = 2, createdDaysAgo = createdAgo, scoringDaysAgo = createdAgo)
+        goodHabit(name = "Second weekly", schedule = ScheduleType.WEEKLY, weeklyTarget = 1, createdDaysAgo = createdAgo, scoringDaysAgo = createdAgo)
+        runBlocking {
+            repo.setSkipped(id, sunday, true)
+            repo.processGoodMissed(today)
+        }
+        val failures = runBlocking { repo.disciplineFailuresFlow.first() }.filter { it.active }
+        assertEquals(2, failures.size)
+        assertTrue(failures.any { it.habitId == id && it.epochDay == sunday.toEpochDay() })
+        assertTrue(runBlocking { repo.disciplineLevelsFlow.first() }.any { it.level == 1 && it.triggerCount == 2 })
     }
 
     // Scenario 8: changing reward config never rewrites history; undo uses the credited amount.
@@ -489,8 +508,9 @@ class HabitEngineTest {
         assertEquals(100, completionPercent(habit, doneDates, today))
         val all = txs()
         assertEquals(40L, BalanceLogic.balanceFromTransactions(all))
-        assertEquals(40L, BalanceLogic.totalEarned(all))
-        assertEquals(10L, BalanceLogic.netOnDay(all, today.toEpochDay()))
+        assertEquals(50L, BalanceLogic.totalEarned(all)) // includes the reversible Level 1 correction
+        assertEquals(10L, BalanceLogic.totalDeducted(all))
+        assertEquals(20L, BalanceLogic.netOnDay(all, today.toEpochDay())) // +10 reward and +10 discipline correction
     }
 
     // Creation / editing / archiving / deletion lifecycle.
@@ -602,4 +622,168 @@ class HabitEngineTest {
         val requested = info.requestedPermissions?.toList() ?: emptyList()
         assertFalse(requested.contains("android.permission.INTERNET"))
     }
+
+    @Test
+    fun discipline_oneMissNoEscalation_andRepeatedProcessingIsIdempotent() {
+        val today = LocalDate.now()
+        runBlocking { prefs.setGraceDays(0) }
+        goodHabit(name = "One miss", reward = 0, createdDaysAgo = 1, scoringDaysAgo = 1)
+        runBlocking { repo.processGoodMissed(today); repo.processGoodMissed(today) }
+        val failures = runBlocking { repo.disciplineFailuresFlow.first() }
+        val levels = runBlocking { repo.disciplineLevelsFlow.first() }
+        assertEquals(1, failures.count { it.active })
+        assertTrue(levels.isEmpty())
+        assertTrue(txs().none { it.type == TransactionType.DISCIPLINE_PENALTY.name })
+    }
+
+    @Test
+    fun discipline_crossesAllLevelsOnceAndCapsAt260AcrossRefreshes() {
+        val today = LocalDate.now()
+        runBlocking { prefs.setGraceDays(0) }
+        repeat(2) { i -> goodHabit(name = "Misses $i", reward = 0, createdDaysAgo = 6, scoringDaysAgo = 6) }
+        runBlocking { repo.processGoodMissed(today); repo.processGoodMissed(today) }
+        val failures = runBlocking { repo.disciplineFailuresFlow.first() }.filter { it.active && it.epochDay in (today.toEpochDay()-6)..today.toEpochDay() }
+        val levels = runBlocking { repo.disciplineLevelsFlow.first() }
+        val disciplineTxs = txs().filter { it.type == TransactionType.DISCIPLINE_PENALTY.name }
+        assertEquals(12, failures.size)
+        assertEquals(listOf(1,2,3,4,5), levels.map { it.level }.sorted())
+        assertEquals(listOf(10L,25L,50L,75L,100L), levels.sortedBy { it.level }.map { it.pointsDeducted })
+        assertEquals(-260L, disciplineTxs.sumOf { it.points })
+        assertEquals(5, disciplineTxs.size)
+        assertEquals(12, runBlocking { repo.disciplineFailuresFlow.first() }.filter { it.active }.size)
+        assertEquals(4, runBlocking { repo.recoveryTasksFlow.first() }.size)
+    }
+
+    @Test
+    fun discipline_lateCompletionReversesTriggeredPenaltyOnce() {
+        val today = LocalDate.now()
+        runBlocking { prefs.setGraceDays(0) }
+        val a = goodHabit(name = "Miss A", reward = 0, createdDaysAgo = 1, scoringDaysAgo = 1)
+        goodHabit(name = "Miss B", reward = 0, createdDaysAgo = 1, scoringDaysAgo = 1)
+        runBlocking { repo.processGoodMissed(today) }
+        assertEquals(-10L, txs().filter { it.type == TransactionType.DISCIPLINE_PENALTY.name }.sumOf { it.points })
+        runBlocking { repo.setCompleted(a, today.minusDays(1), true); repo.setCompleted(a, today.minusDays(1), true) }
+        val level = runBlocking { repo.disciplineLevelsFlow.first() }.single { it.level == 1 }
+        assertTrue(level.reversedAt > 0L)
+        assertEquals(10L, txs().filter { it.referenceKey == "discipline-reversal:${level.eventId}" }.sumOf { it.points })
+        assertEquals(0L, txs().filter { it.type == TransactionType.DISCIPLINE_PENALTY.name || (it.type == TransactionType.MANUAL_CORRECTION.name && it.description.startsWith("Correction: reverse Level")) }.sumOf { it.points })
+    }
+
+
+    @Test
+    fun discipline_correctionKeepsLevelWhenRemainingFailuresStillMeetThreshold() {
+        val today = LocalDate.now()
+        runBlocking { prefs.setGraceDays(0) }
+        val first = goodHabit(name = "Correct one", reward = 0, createdDaysAgo = 3, scoringDaysAgo = 3)
+        runBlocking { repo.processGoodMissed(today) }
+        assertEquals(1, runBlocking { repo.disciplineLevelsFlow.first() }.count { it.level == 1 })
+        runBlocking { repo.setCompleted(first, today.minusDays(1), true) }
+        val level = runBlocking { repo.disciplineLevelsFlow.first() }.single { it.level == 1 }
+        assertEquals("A single correction leaves two eligible failures, so the level stays qualified.", 0L, level.reversedAt)
+        assertEquals(-10L, txs().filter { it.type == TransactionType.DISCIPLINE_PENALTY.name }.sumOf { it.points })
+        assertTrue(txs().none { it.referenceKey == "discipline-reversal:${level.eventId}" })
+    }
+
+    @Test
+    fun recoveryRequiresAllTasksAndBelowTwelveThenPreservesCompletedCycle() {
+        val today = LocalDate.now()
+        runBlocking { prefs.setGraceDays(0) }
+        val correctedHabit = goodHabit(name = "Correct recovery miss", reward = 0, createdDaysAgo = 6, scoringDaysAgo = 6)
+        goodHabit(name = "Other recovery misses", reward = 0, createdDaysAgo = 6, scoringDaysAgo = 6)
+        runBlocking { repo.processGoodMissed(today) }
+        val tasks = runBlocking { repo.recoveryTasksFlow.first() }
+        assertEquals(4, tasks.size)
+        tasks.take(3).forEach { assertTrue(runBlocking { repo.completeRecoveryTask(it.taskId) }) }
+        assertTrue(runBlocking { repo.disciplineCyclesFlow.first() }.any { it.status == "ACTIVE" })
+        assertTrue(runBlocking { repo.completeRecoveryTask(tasks[3].taskId) })
+        assertTrue(runBlocking { repo.disciplineCyclesFlow.first() }.any { it.status == "ACTIVE" })
+        runBlocking { repo.setCompleted(correctedHabit, today.minusDays(1), true) }
+        assertFalse(runBlocking { repo.completeRecoveryTask(tasks[0].taskId) })
+        val cycles = runBlocking { repo.disciplineCyclesFlow.first() }
+        assertTrue(cycles.any { it.status == "COMPLETED" && it.completedAt > 0L })
+        assertEquals(1, cycles.count { it.status == "COMPLETED" })
+        assertEquals(11, runBlocking { repo.disciplineFailuresFlow.first() }.count { it.active && it.epochDay in today.minusDays(6).toEpochDay()..today.toEpochDay() })
+    }
+
+    @Test
+    fun disciplineConfigChangeDoesNotRewriteExistingLevelEventOrTransaction() {
+        val today = LocalDate.now()
+        runBlocking { prefs.setGraceDays(0) }
+        goodHabit(name = "Config history A", reward = 0, createdDaysAgo = 1, scoringDaysAgo = 1)
+        goodHabit(name = "Config history B", reward = 0, createdDaysAgo = 1, scoringDaysAgo = 1)
+        runBlocking { repo.processGoodMissed(today) }
+        val beforeLevel = runBlocking { repo.disciplineLevelsFlow.first() }.single()
+        val beforeTx = txs().single { it.referenceKey == "discipline:${beforeLevel.eventId}" }
+        val original = runBlocking { repo.disciplineConfigFlow.first() }!!
+        val changed = original.copy(thresholdsCsv = "3,5,7,10,13", deductionsCsv = "5,15,30,45,60")
+        assertTrue(runBlocking { repo.updateDisciplineConfig(changed) })
+        val afterLevel = runBlocking { repo.disciplineLevelsFlow.first() }.single()
+        val afterTx = txs().single { it.referenceKey == "discipline:${beforeLevel.eventId}" }
+        assertEquals(beforeLevel.pointsDeducted, afterLevel.pointsDeducted)
+        assertEquals(beforeTx.points, afterTx.points)
+        assertEquals(beforeTx.description, afterTx.description)
+    }
+
+
+
+    @Test
+    fun discipline_respectsPauseSkipAndGraceWhenRecordingFailures() {
+        val today = LocalDate.now()
+        runBlocking { prefs.setGraceDays(2) }
+        val active = goodHabit(name = "Active", reward = 0, createdDaysAgo = 4, scoringDaysAgo = 4)
+        val paused = goodHabit(name = "Paused", reward = 0, createdDaysAgo = 4, scoringDaysAgo = 4)
+        val activeWithSkip = goodHabit(name = "Skip", reward = 0, createdDaysAgo = 4, scoringDaysAgo = 4)
+        runBlocking {
+            repo.setPaused(paused, true)
+            repo.setSkipped(activeWithSkip, today.minusDays(3), true)
+            repo.processGoodMissed(today)
+        }
+        val failures = runBlocking { repo.disciplineFailuresFlow.first() }.filter { it.active }
+        assertTrue(failures.none { it.habitId == paused })
+        assertTrue(failures.none { it.habitId == activeWithSkip && it.epochDay == today.minusDays(3).toEpochDay() })
+        assertTrue(failures.none { it.epochDay >= today.minusDays(2).toEpochDay() })
+        assertTrue(failures.any { it.habitId == active && it.epochDay == today.minusDays(4).toEpochDay() })
+        assertTrue(failures.any { it.habitId == activeWithSkip && it.epochDay == today.minusDays(4).toEpochDay() })
+    }
+
+    @Test
+    fun disciplineHistoryAndRecoveryTasksSurviveDatabaseReopen() {
+        val today = LocalDate.now()
+        val file = File(context.cacheDir, "discipline-restart-${System.nanoTime()}.db")
+        file.delete()
+        runBlocking { prefs.setGraceDays(0) }
+        val db1 = fileDb(file)
+        try {
+            val repo1 = HabitRepository(db1, prefs)
+            runBlocking {
+                repo1.ensureInitialized()
+                repeat(2) { i ->
+                    repo1.addHabit(HabitEntity(name = "Persist miss $i", color = 0xFF2196F3.toInt(), rewardPoints = 0,
+                        scoringStartEpochDay = today.minusDays(6).toEpochDay(), createdAt = millisAt(today.minusDays(6))))
+                }
+                repo1.processGoodMissed(today)
+            }
+            val beforeLevels = runBlocking { repo1.disciplineLevelsFlow.first() }
+            val beforeFailures = runBlocking { repo1.disciplineFailuresFlow.first() }
+            val beforeTasks = runBlocking { repo1.recoveryTasksFlow.first() }
+            val beforeCycles = runBlocking { repo1.disciplineCyclesFlow.first() }
+            assertEquals(5, beforeLevels.size)
+            assertEquals(12, beforeFailures.size)
+            assertEquals(4, beforeTasks.size)
+            db1.close()
+            val db2 = fileDb(file)
+            try {
+                val repo2 = HabitRepository(db2, prefs)
+                assertEquals(beforeLevels, runBlocking { repo2.disciplineLevelsFlow.first() })
+                assertEquals(beforeFailures, runBlocking { repo2.disciplineFailuresFlow.first() })
+                assertEquals(beforeTasks, runBlocking { repo2.recoveryTasksFlow.first() })
+                assertEquals(beforeCycles, runBlocking { repo2.disciplineCyclesFlow.first() })
+            } finally { db2.close() }
+        } finally {
+            if (db1.isOpen) db1.close()
+            file.delete()
+        }
+    }
+
+
 }

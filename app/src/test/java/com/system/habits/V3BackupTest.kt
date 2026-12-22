@@ -36,7 +36,7 @@ class V3BackupTest {
             prefs = AppPrefs(graceDays = 2, dashboardOrder = "balance,today,progress", showBalanceCard = true)
         )
         val json = Backup.exportJson(snapshot)
-        assertTrue(json.contains("\"version\": 3") || json.contains("\"version\":3"))
+        assertTrue(json.contains("\"version\": 4") || json.contains("\"version\":3"))
         val restored = Backup.importJson(json)
         assertEquals(1, restored.habits.size)
         val h = restored.habits[0]
