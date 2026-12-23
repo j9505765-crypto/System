@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ft_root" android:orientation="vertical" android:padding="12dp" android:background="@drawable/widget_card" android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:id="@+id/ft_title" android:text="Total money" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/ft_total" android:text="₹0.00" android:textColor="#2DD4BF" android:textSize="20sp" android:textStyle="bold" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp"/>
+    <TextView android:id="@+id/ft_bank1" android:text="Bank Account 1: ₹0.00" android:textColor="#E5E7EB" android:textSize="13sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp"/>
+    <TextView android:id="@+id/ft_bank2" android:text="Bank Account 2: ₹0.00" android:textColor="#E5E7EB" android:textSize="13sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/ft_fampay" android:text="FamPay: ₹0.00" android:textColor="#E5E7EB" android:textSize="13sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/ft_cash" android:text="Cash: ₹0.00" android:textColor="#E5E7EB" android:textSize="13sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+</LinearLayout>

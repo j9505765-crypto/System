@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/fd_root" android:orientation="vertical" android:padding="12dp" android:background="@drawable/widget_card" android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:id="@+id/fd_title" android:text="Today's money" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/fd_in" android:text="In: ₹0.00" android:textColor="#4ADE80" android:textSize="14sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp"/>
+    <TextView android:id="@+id/fd_out" android:text="Out: ₹0.00" android:textColor="#FCA5A5" android:textSize="14sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/fd_net" android:text="Net: ₹0.00" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <LinearLayout android:id="@+id/fd_actions" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp">
+        <TextView android:id="@+id/fd_add_expense" android:text="− Expense" android:textColor="#FFFFFF" android:textSize="14sp" android:gravity="center" android:background="@drawable/widget_pill_ghost" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp" android:layout_marginEnd="6dp"/>
+        <TextView android:id="@+id/fd_add_income" android:text="+ Income" android:textColor="#FFFFFF" android:textSize="14sp" android:gravity="center" android:background="@drawable/widget_pill" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp"/>
+    </LinearLayout>
+</LinearLayout>

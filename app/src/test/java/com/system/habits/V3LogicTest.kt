@@ -99,6 +99,9 @@ class V3LogicTest {
         assertEquals(0f, progressFraction(h, 0.0), 0.0001f)
         assertEquals("10", formatValue(10.0))
         assertEquals("2.5", formatValue(2.5))
+        assertEquals("0", formatValue(Double.NaN))
+        assertEquals("0", formatValue(Double.POSITIVE_INFINITY))
+        assertEquals("0", formatValue(Double.NEGATIVE_INFINITY))
         assertEquals(listOf(3, 7), streakMilestones(10))
         assertTrue(streakMilestones(400).contains(365))
     }

@@ -5,6 +5,7 @@ import com.system.habits.data.HabitEntity
 import com.system.habits.data.ScheduleType
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.util.Locale
 
 val HABIT_COLORS: List<Int> = listOf(
     0xFFE91E63.toInt(), 0xFF2196F3.toInt(), 0xFFFF9800.toInt(), 0xFF4CAF50.toInt(),
@@ -69,7 +70,7 @@ fun progressFraction(habit: HabitEntity, value: Double): Float {
 }
 
 fun formatValue(v: Double): String =
-    if (v == v.toLong().toDouble()) v.toLong().toString() else String.format("%.1f", v).trimEnd('0').trimEnd('.')
+    if (!v.isFinite()) "0" else if (v == v.toLong().toDouble()) v.toLong().toString() else String.format(Locale.US, "%.1f", v).trimEnd('0').trimEnd('.')
 
 fun streakMilestones(best: Int): List<Int> = listOf(3, 7, 14, 30, 60, 100, 180, 365).filter { best >= it }
 
@@ -114,13 +115,14 @@ data class Streaks(val current: Int, val best: Int)
 fun computeStreaks(habit: HabitEntity, completed: Set<LocalDate>, today: LocalDate, skipped: Set<Long> = emptySet()): Streaks {
     if (habit.schedule() == ScheduleType.WEEKLY) {
         val target = habit.weeklyTarget.coerceIn(1, 7)
-        var weekStart = weekRange(createdDate(habit)).first
+        val start = effectiveStart(habit)
+        var weekStart = weekRange(start).first
         val thisWeekStart = weekRange(today).first
         var best = 0
         var run = 0
         var runBeforeCurrentWeek = 0
         while (!weekStart.isAfter(thisWeekStart)) {
-            val count = completionsInPeriod(completed, weekStart, weekStart.plusDays(6))
+            val count = completionsInPeriod(completed.filter { !it.isBefore(start) }.toSet(), weekStart, weekStart.plusDays(6))
             if (weekStart == thisWeekStart) runBeforeCurrentWeek = run
             if (count >= target) {
                 run++
@@ -130,7 +132,7 @@ fun computeStreaks(habit: HabitEntity, completed: Set<LocalDate>, today: LocalDa
             }
             weekStart = weekStart.plusWeeks(1)
         }
-        val thisWeekCount = completionsInPeriod(completed, thisWeekStart, thisWeekStart.plusDays(6))
+        val thisWeekCount = completionsInPeriod(completed.filter { !it.isBefore(start) }.toSet(), thisWeekStart, thisWeekStart.plusDays(6))
         val current = if (thisWeekCount >= target) run else runBeforeCurrentWeek
         return Streaks(current, best)
     }
@@ -226,7 +228,7 @@ fun formatMinutes(minutes: Int): String {
     val m = minutes % 60
     val suffix = if (h24 >= 12) "PM" else "AM"
     val h12 = if (h24 % 12 == 0) 12 else h24 % 12
-    return "$h12:${String.format("%02d", m)} $suffix"
+    return "$h12:${String.format(Locale.US, "%02d", m)} $suffix"
 }
 
 fun sortHabits(

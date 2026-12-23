@@ -39,7 +39,9 @@ data class AppPrefs(
     val graceDays: Int = 0,
     val homeViewMode: HomeViewMode = HomeViewMode.MONTH,
     val sampleDataLoaded: Boolean = false,
-    val onboardingSeen: Boolean = false
+    val onboardingSeen: Boolean = false,
+    val financeSetupDone: Boolean = false,
+    val financeHideWidgetBalances: Boolean = false
 )
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "system_prefs")
@@ -63,7 +65,9 @@ class PrefsRepository(private val store: DataStore<Preferences>) {
             graceDays = (p[GRACE_DAYS] ?: 0).coerceIn(0, 30),
             homeViewMode = runCatching { HomeViewMode.valueOf(p[HOME_VIEW] ?: "MONTH") }.getOrDefault(HomeViewMode.MONTH),
             sampleDataLoaded = p[SAMPLE_DATA_LOADED] ?: false,
-            onboardingSeen = p[ONBOARDING_SEEN] ?: false
+            onboardingSeen = p[ONBOARDING_SEEN] ?: false,
+            financeSetupDone = p[FINANCE_SETUP_DONE] ?: false,
+            financeHideWidgetBalances = p[FINANCE_HIDE_WIDGET_BALANCES] ?: false
         )
     }
 
@@ -77,6 +81,9 @@ class PrefsRepository(private val store: DataStore<Preferences>) {
     suspend fun markSeeded() { store.edit { it[SEEDED] = true } }
     suspend fun markSampleDataLoaded() { store.edit { it[SAMPLE_DATA_LOADED] = true } }
     suspend fun markOnboardingSeen() { store.edit { it[ONBOARDING_SEEN] = true } }
+    suspend fun markFinanceSetupDone() { store.edit { it[FINANCE_SETUP_DONE] = true } }
+    suspend fun setFinanceSetupDone(done: Boolean) { store.edit { it[FINANCE_SETUP_DONE] = done } }
+    suspend fun setFinanceHideWidgetBalances(hidden: Boolean) { store.edit { it[FINANCE_HIDE_WIDGET_BALANCES] = hidden } }
     suspend fun setDashboardLayout(layout: DashboardLayout) { store.edit { it[DASH_LAYOUT] = layout.name } }
     suspend fun setDashboardOrder(order: String) { store.edit { it[DASH_ORDER] = order } }
     suspend fun setDashboardVisibility(today: Boolean, balance: Boolean, progress: Boolean) {
@@ -107,6 +114,8 @@ class PrefsRepository(private val store: DataStore<Preferences>) {
             p[SHOW_PROGRESS_CARD] = imported.showProgressCard
             p[GRACE_DAYS] = imported.graceDays.coerceIn(0, 30)
             p[HOME_VIEW] = imported.homeViewMode.name
+            p[FINANCE_SETUP_DONE] = imported.financeSetupDone
+            p[FINANCE_HIDE_WIDGET_BALANCES] = imported.financeHideWidgetBalances
         }
     }
 
@@ -160,5 +169,7 @@ class PrefsRepository(private val store: DataStore<Preferences>) {
         private val HOME_VIEW = stringPreferencesKey("home_view_mode")
         private val SAMPLE_DATA_LOADED = booleanPreferencesKey("sample_data_loaded")
         private val ONBOARDING_SEEN = booleanPreferencesKey("onboarding_seen")
+        private val FINANCE_SETUP_DONE = booleanPreferencesKey("finance_setup_done")
+        private val FINANCE_HIDE_WIDGET_BALANCES = booleanPreferencesKey("finance_hide_widget_balances")
     }
 }

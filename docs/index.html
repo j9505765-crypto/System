@@ -156,6 +156,19 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
 .stabrow{display:flex;gap:8px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none}
 .stab{flex:0 0 auto;min-height:48px;border-radius:999px;border:1px solid var(--border);background:var(--card2);color:var(--muted);padding:10px 16px;font-weight:600;font-size:13px}
 .stab.sel{background:#8B7CFF;color:#fff;border-color:transparent}
+.finpill{border-color:#00B4AD;font-size:13px;padding:6px 10px}
+@media (max-width:360px){.finstat .fv{font-size:10px}.finstat{padding:6px 4px}}
+body.light .finpill{background:#fff}
+.finbtnrow{display:flex;gap:8px;margin-top:10px}
+.finbtnrow .bigbtn,.finbtnrow .btn2{margin-top:0}
+.finbtnrow .btn2{flex:1}
+.fintxacts{display:flex;gap:8px;margin-top:8px}
+.smallbtn.dng{background:rgba(239,68,68,.13);border-color:rgba(239,68,68,.55);color:#fca5a5}
+body.light .smallbtn.dng{color:#b91c1c}
+.finstatgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
+.finstat{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px;text-align:center;min-width:0}
+.finstat .fl{font-size:10px;color:var(--muted);font-weight:600}
+.finstat .fv{font-size:12px;font-weight:700;margin-top:3px;overflow-wrap:anywhere}
 .obrow{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:10px 12px;margin-top:10px;min-height:68px;box-sizing:border-box;text-align:left}
 .obtile{width:40px;height:40px;min-width:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800}
 
@@ -262,9 +275,12 @@ function loadSampleData(){
 }
 function seedState(){return state;}
 let state;
-function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(state));}catch(e){}}
+const SAVE_FAIL_MSG="Couldn't save — storage is full or unavailable. Export a JSON backup; your last change may not persist after reload.";
+let lastSaveFailedAt=0;
+function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(state));lastSaveFailedAt=0;return true;}catch(e){lastSaveFailedAt=Date.now();try{showToast(SAVE_FAIL_MSG);}catch(_){}return false;}}
 function load(){
- try{const raw=localStorage.getItem(LS_KEY);if(raw){const p=JSON.parse(raw);if(p&&p.version===1&&Array.isArray(p.habits)){if(typeof p.sampleDataLoaded!=="boolean")p.sampleDataLoaded=false;if(typeof p.onboardingSeen!=="boolean")p.onboardingSeen=false;if(!p.discipline)p.discipline=freshState(true).discipline;else{p.discipline=Object.assign(freshState(true).discipline,p.discipline);p.discipline.config=Object.assign(freshState(true).discipline.config,p.discipline.config||{});if(!Array.isArray(p.discipline.cycles))p.discipline.cycles=[];if(!Array.isArray(p.discipline.failures))p.discipline.failures=[];if(!Array.isArray(p.discipline.levels))p.discipline.levels=[];if(!Array.isArray(p.discipline.tasks))p.discipline.tasks=[];if(!Array.isArray(p.discipline.config.challengeTypes))p.discipline.config.challengeTypes=["STUDY","WALK","WORKSPACE","PLANNING"];}return p;}}}catch(e){}
+ let rawSaved=null;try{const raw=localStorage.getItem(LS_KEY);rawSaved=raw;if(raw){const p=JSON.parse(raw);if(p&&p.version===1&&Array.isArray(p.habits)){if(typeof p.sampleDataLoaded!=="boolean")p.sampleDataLoaded=false;if(typeof p.onboardingSeen!=="boolean")p.onboardingSeen=false;if(!p.discipline)p.discipline=freshState(true).discipline;else{p.discipline=Object.assign(freshState(true).discipline,p.discipline);p.discipline.config=Object.assign(freshState(true).discipline.config,p.discipline.config||{});if(!Array.isArray(p.discipline.cycles))p.discipline.cycles=[];if(!Array.isArray(p.discipline.failures))p.discipline.failures=[];if(!Array.isArray(p.discipline.levels))p.discipline.levels=[];if(!Array.isArray(p.discipline.tasks))p.discipline.tasks=[];if(!Array.isArray(p.discipline.config.challengeTypes))p.discipline.config.challengeTypes=["STUDY","WALK","WORKSPACE","PLANNING"];}return p;}}}catch(e){}
+ try{if(rawSaved)localStorage.setItem(LS_KEY+":corrupt-backup",rawSaved);}catch(e){}
  state=freshState(true);__freshSeeded=true;loadSampleDataInternal();state.sampleDataLoaded=true;save();return state;
 }
 state=load();
@@ -403,7 +419,7 @@ function undoCompletionLocked(h,ed,now){
  return delta;
 }
 function setValueLocked(h,ed,newValue,existing,now){
- const value=Math.max(0,newValue||0);
+ const value=Math.max(0,Number.isFinite(newValue)?newValue:0);
  const oldValue=(existing&&existing.status!=="SKIPPED")?existing.value:0;
  if(value<=0){if(existing)delete state.completions[compKey(h.id,ed)];}
  else{
@@ -543,14 +559,14 @@ function computeStreaks(h){
  const t=todayEpoch();
  if(h.scheduleType==="WEEKLY"){
   const target=clamp(h.weeklyTarget||1,1,7);const done=doneEpochs(h,true);
-  let ws=weekStartEd(effectiveStartEd(h));const curWs=weekStartEd(t);let best=0,run=0,runBeforeCur=0;
+  const eff=effectiveStartEd(h);let ws=weekStartEd(eff);const curWs=weekStartEd(t);let best=0,run=0,runBeforeCur=0;
   while(ws<=curWs){
-   let cnt=0;for(let ed=ws;ed<=ws+6;ed++)if(done.has(ed))cnt++;
+   let cnt=0;for(let ed=ws;ed<=ws+6;ed++)if(ed>=eff&&done.has(ed))cnt++;
    if(ws===curWs)runBeforeCur=run;
    if(cnt>=target){run++;if(run>best)best=run;}else run=0;
    ws+=7;
   }
-  const curDone=(()=>{let c=0;for(let ed=curWs;ed<=curWs+6;ed++)if(done.has(ed))c++;return c>=target;})();
+  const curDone=(()=>{let c=0;for(let ed=curWs;ed<=curWs+6;ed++)if(ed>=eff&&done.has(ed))c++;return c>=target;})();
   return {current:curDone?run:runBeforeCur,best:best};
  }
  const skip=skippedSet(h.id);const done=doneEpochs(h,true);
@@ -1021,7 +1037,7 @@ function intelHTML(){
 }
 
 /* ---- navigation / UI state ---- */
-let screen="home";
+let screen="chooser";
 let detailId=null, detailSelEd=todayEpoch();
 let graphRange=30;
 let statsSelectedEd=todayEpoch(), statsPeriod="WEEK";
@@ -1048,6 +1064,7 @@ if(!state.settings.homeMode)state.settings.homeMode="wide";
 if(!state.settings.sortMode)state.settings.sortMode="manual";
 
 function showToast(msg){
+ if(msg!==SAVE_FAIL_MSG&&Date.now()-lastSaveFailedAt<8000)msg=SAVE_FAIL_MSG;
  const el=document.getElementById("toast");el.textContent=msg;el.classList.add("show");
  clearTimeout(showToast._t);showToast._t=setTimeout(function(){el.classList.remove("show");},2400);
 }
@@ -1227,7 +1244,7 @@ function detailValueSave(mode){
  if(mode==="clear"){v=0;}
  else if(mode==="target"){v=h.targetValue;}
  else if(mode==="plus1"){const c=getComp(h.id,detailSelEd);v=(c&&c.status!=="SKIPPED"?c.value:0)+1;}
- else{const raw=document.getElementById("detailValue").value;v=parseFloat(raw);if(Number.isNaN(v)||v<0){showToast("Enter a value of 0 or more");return;}}
+ else{const raw=document.getElementById("detailValue").value;v=parseFloat(raw);if(Number.isNaN(v)||!Number.isFinite(v)||v<0){showToast("Enter a value of 0 or more");return;}}
  const delta=setValue(h.id,detailSelEd,v);render();
  toastDelta(delta,h.id,mode==="clear"?"cleared":"value saved");
 }
@@ -1524,6 +1541,7 @@ function txLabel(type){
 }
 function renderSettings(){
  let h=topbarHTML(backBtnHTML("goHome()"),"Settings","");
+ h+='<div class="card" style="margin-top:8px;padding:4px 0"><button class="setrow" onclick="openChooser()" aria-label="Change module"><span>Modules \u2014 Habit Tracker / Finance Tracker</span><span class="chev">\u203A</span></button></div>';
  const tabs=[["balance","Balance"],["theme","Theme"],["export","Export data"],["behaviour","Behaviour"],["discipline","Discipline"],["notifications","Notifications"],["data","Data & Reset"]];
  h+='<div class="stabrow">';
  tabs.forEach(function(tb){h+='<button class="stab'+(settingsTabEd===tb[0]?" sel":"")+'" onclick="setSettingsTab(\''+tb[0]+'\')" aria-label="'+tb[1]+'">'+tb[1]+'</button>';});
@@ -1707,15 +1725,23 @@ function importJSON(input){
   try{
    const p=JSON.parse(reader.result);
    if(!p||p.version!==1||!Array.isArray(p.habits)||!Array.isArray(p.transactions))throw new Error("bad format");
+   if(p.habits.some(function(x){return !x||typeof x!=="object"||Array.isArray(x);}))throw new Error("bad habit");
+   if(p.transactions.some(function(x){return !x||typeof x!=="object"||Array.isArray(x);}))throw new Error("bad transaction");
    const d=freshState(true);
-   state=Object.assign(d,p);
-   if(!state.settings)state.settings=d.settings;
-   if(!state.completions)state.completions={};
-   if(!state.events)state.events=[];
-   if(!state.categories||!state.categories.length)state.categories=d.categories;
-   if(!state.notes)state.notes={};
-   state.sampleDataLoaded=true;state.onboardingSeen=true;showOnboarding=false;
-   state.habits.forEach(function(x){["rewardPoints","missedPenalty","avoidanceReward","occurrencePenalty"].forEach(function(k){if(typeof x[k]!=="number")x[k]=0;});});
+   const candidate=Object.assign(d,p);
+   if(!candidate.settings||typeof candidate.settings!=="object")candidate.settings=d.settings;
+   if(!candidate.completions||typeof candidate.completions!=="object"||Array.isArray(candidate.completions))candidate.completions={};
+   if(!Array.isArray(candidate.events))candidate.events=[];
+   if(!candidate.categories||!candidate.categories.length)candidate.categories=d.categories;
+   if(!candidate.notes||typeof candidate.notes!=="object"||Array.isArray(candidate.notes))candidate.notes={};
+   candidate.sampleDataLoaded=true;candidate.onboardingSeen=true;
+   candidate.habits.forEach(function(x){
+    ["rewardPoints","missedPenalty","avoidanceReward","occurrencePenalty"].forEach(function(k){if(typeof x[k]!=="number"||!Number.isFinite(x[k])||x[k]<0)x[k]=0;});
+    if(typeof x.targetValue!=="number"||!Number.isFinite(x.targetValue)||x.targetValue<=0)x.targetValue=1;
+    if(x.plannedMinutes!==null&&x.plannedMinutes!==undefined&&(!Number.isInteger(x.plannedMinutes)||x.plannedMinutes<1||x.plannedMinutes>1440))x.plannedMinutes=null;
+   });
+   candidate.transactions.forEach(function(x){if(typeof x.points!=="number"||!Number.isFinite(x.points))x.points=0;});
+   state=candidate;showOnboarding=false;
    processPending();save();applyTheme();homeCatFilter=0;detailId=null;go("home");showToast("Web data imported");
   }catch(e){showToast("Import failed — choose a LevelUp Web JSON backup");}
   input.value="";
@@ -1927,7 +1953,7 @@ function saveHabit(){
  if(!good&&(avoid===null||occur===null||avoid<0||occur<0)){formError="Avoidance reward and occurrence penalty: enter 0 or more.";render();return;}
  let target=parseFloat(form.targetValue);
  const effTrack=good?form.trackType:"QUIT";
- if((effTrack==="COUNT"||effTrack==="MEASURE")&&(Number.isNaN(target)||target<=0)){formError="Daily target must be greater than 0 for Count / Measure habits.";render();return;}
+ if((effTrack==="COUNT"||effTrack==="MEASURE")&&(Number.isNaN(target)||!Number.isFinite(target)||target<=0)){formError="Daily target must be greater than 0 for Count / Measure habits.";render();return;}
  if(form.scheduleType==="WEEKDAYS"&&!(form.weekdaysMask||0)){formError="Pick at least one weekday.";render();return;}
  let customEvery=parseInt(form.customPenaltyEvery,10);
  if(form.penaltyFrequency==="CUSTOM"&&(Number.isNaN(customEvery)||customEvery<1)){formError="Custom penalty frequency must be at least 1.";render();return;}
@@ -1974,6 +2000,603 @@ function renderOnboarding(){
  h+='<button class="bigbtn" style="min-height:52px;border-radius:999px;font-size:16px;font-weight:600;position:sticky;bottom:12px" onclick="continueOnboarding()">Continue</button></div>';
  return h;
 }
+/*FINANCE_LOGIC_START*/
+/* Pure Finance Tracker calculations - mirrors Android FinanceLogic.
+   Money is integer paise. Balance = Opening + Income + Transfers In - Expenses - Transfers Out.
+   Internal transfers are never income or expenses. */
+var FIN_ACCOUNT_IDS=["bank1","bank2","fampay","cash"];
+var FIN_INCOME_CATEGORIES=["Salary","Business","Freelance","Interest","Gift","Refund","Other"];
+var FIN_EXPENSE_CATEGORIES=["Food","Transport","Shopping","Bills","Rent","Entertainment","Health","Education","Travel","Personal","Other"];
+var FIN_TRANSFER_CATEGORY="Transfer";
+var FIN_MAX_PAISE=99999999999;
+function finDefaultAccounts(openingPaiseById,nowMillis){
+ var now=nowMillis||0;
+ function op(id){return (openingPaiseById&&openingPaiseById[id]!=null)?openingPaiseById[id]:0;}
+ return [
+  {id:"bank1",name:"Bank Account 1",type:"BANK",openingPaise:op("bank1"),sortOrder:0,createdAt:now},
+  {id:"bank2",name:"Bank Account 2",type:"BANK",openingPaise:op("bank2"),sortOrder:1,createdAt:now},
+  {id:"fampay",name:"FamPay",type:"FAMPAY",openingPaise:op("fampay"),sortOrder:2,createdAt:now},
+  {id:"cash",name:"Cash",type:"CASH",openingPaise:op("cash"),sortOrder:3,createdAt:now}
+ ];
+}
+function finParsePaise(text,allowZero){
+ var cleaned=String(text==null?"":text).trim().replace(/^\u20B9/,"").trim().replace(/,/g,"").replace(/ /g,"");
+ if(cleaned===""||!/^\d+(\.\d{1,2})?$/.test(cleaned))return null;
+ var parts=cleaned.split(".");
+ var intPart=parts[0].replace(/^0+(?=\d)/,"");
+ if(intPart.length>10)return null;
+ var rupees=parseInt(intPart,10);
+ var paise=rupees*100+(parts.length>1?parseInt((parts[1]+"0").slice(0,2),10):0);
+ if(!Number.isSafeInteger(paise)||paise>FIN_MAX_PAISE)return null;
+ if(!allowZero&&paise===0)return null;
+ return paise;
+}
+function finParseAmountPaise(t){return finParsePaise(t,false);}
+function finParseOpeningPaise(t){return finParsePaise(t,true);}
+function finPaiseToInputText(paise){
+ var sign=paise<0?"-":"",abs=Math.abs(paise),r=Math.floor(abs/100),rem=abs%100;
+ return rem===0?sign+r:sign+r+"."+(rem<10?"0":"")+rem;
+}
+function finIndianGroup(digitsRaw){
+ var digits=String(digitsRaw).replace(/\D/g,"")||"0";
+ if(digits.length<=3)return digits;
+ var last3=digits.slice(-3),rest=digits.slice(0,-3),parts=[];
+ while(rest.length>2){parts.unshift(rest.slice(-2));rest=rest.slice(0,-2);}
+ if(rest)parts.unshift(rest);
+ return parts.concat([last3]).join(",");
+}
+function finFormatINR(paise,masked){
+ if(masked)return "\u2022\u2022";
+ var neg=paise<0,abs=Math.abs(paise),rupees=Math.floor(abs/100),rem=abs%100;
+ return (neg?"-":"")+"\u20B9"+finIndianGroup(String(rupees))+"."+(rem<10?"0":"")+rem;
+}
+function finFormatSignedINR(paise,masked){
+ if(masked)return "\u2022\u2022";
+ return paise>0?"+"+finFormatINR(paise):finFormatINR(paise);
+}
+function finBalanceFor(accountId,accounts,transactions,throughEpochDay){
+ var opening=0,i;
+ for(i=0;i<accounts.length;i++)if(accounts[i].id===accountId){opening=accounts[i].openingPaise;break;}
+ var total=opening;
+ for(i=0;i<transactions.length;i++){var tx=transactions[i];
+  if(throughEpochDay!=null&&tx.epochDay>throughEpochDay)continue;
+  if(!(tx.amountPaise>0))continue;
+  if(tx.type==="INCOME"&&tx.accountId===accountId)total+=tx.amountPaise;
+  else if(tx.type==="EXPENSE"&&tx.accountId===accountId)total-=tx.amountPaise;
+  else if(tx.type==="TRANSFER"){
+   if(tx.counterpartyAccountId===accountId)total+=tx.amountPaise;
+   if(tx.accountId===accountId)total-=tx.amountPaise;
+  }
+ }
+ return total;
+}
+function finTotalBalance(accounts,transactions){
+ var t=0;for(var i=0;i<accounts.length;i++)t+=finBalanceFor(accounts[i].id,accounts,transactions);
+ return t;
+}
+function finAccountStats(account,transactions){
+ var income=0,expense=0,tIn=0,tOut=0,count=0;
+ for(var i=0;i<transactions.length;i++){var tx=transactions[i];
+  if(!(tx.amountPaise>0))continue;
+  if(tx.type==="INCOME"&&tx.accountId===account.id){income+=tx.amountPaise;count++;}
+  else if(tx.type==="EXPENSE"&&tx.accountId===account.id){expense+=tx.amountPaise;count++;}
+  else if(tx.type==="TRANSFER"){
+   if(tx.counterpartyAccountId===account.id){tIn+=tx.amountPaise;count++;}
+   if(tx.accountId===account.id){tOut+=tx.amountPaise;count++;}
+  }
+ }
+ var current=account.openingPaise+income+tIn-expense-tOut;
+ return {account:account,openingPaise:account.openingPaise,currentPaise:current,incomePaise:income,expensePaise:expense,transferInPaise:tIn,transferOutPaise:tOut,netChangePaise:current-account.openingPaise,transactionCount:count};
+}
+function finAllAccountStats(accounts,transactions){
+ var sorted=accounts.slice().sort(function(a,b){return a.sortOrder-b.sortOrder;});
+ return sorted.map(function(a){return finAccountStats(a,transactions);});
+}
+function finCombinedStats(accounts,transactions){
+ var stats=finAllAccountStats(accounts,transactions),c=0;
+ stats.forEach(function(s){
+  if(c===0)c={openingPaise:0,currentPaise:0,incomePaise:0,expensePaise:0,transferInPaise:0,transferOutPaise:0,netChangePaise:0,transactionCount:0};
+  c.openingPaise+=s.openingPaise;c.currentPaise+=s.currentPaise;c.incomePaise+=s.incomePaise;
+  c.expensePaise+=s.expensePaise;c.transferInPaise+=s.transferInPaise;c.transferOutPaise+=s.transferOutPaise;
+  c.netChangePaise+=s.netChangePaise;
+ });
+ if(!c)c={openingPaise:0,currentPaise:0,incomePaise:0,expensePaise:0,transferInPaise:0,transferOutPaise:0,netChangePaise:0,transactionCount:0};
+ c.transactionCount=transactions.filter(function(tx){
+  return tx.amountPaise>0&&FIN_TYPES.indexOf(tx.type)>=0;}).length;
+ return c;
+}
+var FIN_TYPES=["INCOME","EXPENSE","TRANSFER"];
+function finRangeSummary(transactions,fromEpochDay,toEpochDay,accountId){
+ var income=0,expense=0;
+ for(var i=0;i<transactions.length;i++){var tx=transactions[i];
+  if(tx.epochDay<fromEpochDay||tx.epochDay>toEpochDay||!(tx.amountPaise>0))continue;
+  if(accountId!=null&&tx.accountId!==accountId)continue;
+  if(tx.type==="INCOME")income+=tx.amountPaise;
+  else if(tx.type==="EXPENSE")expense+=tx.amountPaise;
+ }
+ return {incomePaise:income,expensePaise:expense,netPaise:income-expense,savingsPaise:income-expense};
+}
+function finTodaySummary(transactions,todayEpochDay){return finRangeSummary(transactions,todayEpochDay,todayEpochDay);}
+function finMonthSummary(transactions,monthStartEpochDay,monthEndEpochDay){return finRangeSummary(transactions,monthStartEpochDay,monthEndEpochDay);}
+function finCategoryTotals(transactions,type,fromEpochDay,toEpochDay,accountId){
+ var totals={};
+ for(var i=0;i<transactions.length;i++){var tx=transactions[i];
+  if(tx.type!==type||!(tx.amountPaise>0))continue;
+  if(fromEpochDay!=null&&tx.epochDay<fromEpochDay)continue;
+  if(toEpochDay!=null&&tx.epochDay>toEpochDay)continue;
+  if(accountId!=null&&tx.accountId!==accountId)continue;
+  totals[tx.category]=(totals[tx.category]||0)+tx.amountPaise;
+ }
+ return Object.keys(totals).map(function(k){return [k,totals[k]];})
+  .sort(function(a,b){return b[1]-a[1]||(a[0]<b[0]?-1:a[0]>b[0]?1:0);});
+}
+function finAccountExpenseTotals(accounts,transactions,fromEpochDay,toEpochDay){
+ var sorted=accounts.slice().sort(function(a,b){return a.sortOrder-b.sortOrder;}),out=[];
+ sorted.forEach(function(account){
+  var sum=0;
+  transactions.forEach(function(tx){
+   if(tx.type==="EXPENSE"&&tx.accountId===account.id&&tx.amountPaise>0
+    &&(fromEpochDay==null||tx.epochDay>=fromEpochDay)
+    &&(toEpochDay==null||tx.epochDay<=toEpochDay))sum+=tx.amountPaise;
+  });
+  out.push([account,sum]);
+ });
+ return out;
+}
+function finBalanceHistory(accountId,accounts,transactions,days){
+ return days.map(function(d){return [d,finBalanceFor(accountId,accounts,transactions,d)];});
+}
+function finRecentForAccount(accountId,transactions,limit){
+ var lim=(limit==null?5:Math.max(0,limit));
+ return transactions.filter(function(tx){
+   return tx.accountId===accountId||tx.counterpartyAccountId===accountId;})
+  .sort(function(a,b){return b.epochDay-a.epochDay||b.createdAt-a.createdAt;}).slice(0,lim);
+}
+function finFilterTransactions(transactions,accounts,opts){
+ opts=opts||{};
+ var nameById={};accounts.forEach(function(a){nameById[a.id]=a.name;});
+ var q=String(opts.query||"").trim().toLowerCase();
+ var out=transactions.filter(function(tx){
+  if(opts.accountId!=null&&opts.accountId!==""&&tx.accountId!==opts.accountId&&tx.counterpartyAccountId!==opts.accountId)return false;
+  if(opts.type&&tx.type!==opts.type)return false;
+  if(opts.category&&tx.category!==opts.category)return false;
+  if(opts.fromEpochDay!=null&&tx.epochDay<opts.fromEpochDay)return false;
+  if(opts.toEpochDay!=null&&tx.epochDay>opts.toEpochDay)return false;
+  if(q){
+   var hay=[tx.description||"",tx.category||"",tx.type||"",nameById[tx.accountId]||"",nameById[tx.counterpartyAccountId]||""]
+    .join(" ").toLowerCase();
+   if(hay.indexOf(q)<0)return false;
+  }
+  return true;
+ });
+ out.sort(function(a,b){return b.epochDay-a.epochDay||b.createdAt-a.createdAt||(String(b.id)<String(a.id)?-1:String(b.id)>String(a.id)?1:0);});
+ return out;
+}
+function finValidTransfer(fromId,toId,amountPaise,accounts,transactionsWithoutEdited){
+ if(fromId===toId||!(amountPaise>0))return false;
+ var hasFrom=false,hasTo=false,i;
+ for(i=0;i<accounts.length;i++){if(accounts[i].id===fromId)hasFrom=true;if(accounts[i].id===toId)hasTo=true;}
+ if(!hasFrom||!hasTo)return false;
+ return amountPaise<=finBalanceFor(fromId,accounts,transactionsWithoutEdited);
+}
+function finSanitizedCategory(type,category){
+ if(type==="INCOME")return FIN_INCOME_CATEGORIES.indexOf(category)>=0?category:"Other";
+ if(type==="EXPENSE")return FIN_EXPENSE_CATEGORIES.indexOf(category)>=0?category:"Other";
+ return FIN_TRANSFER_CATEGORY;
+}
+/*FINANCE_LOGIC_END*/
+/* ---- Finance storage (separate from habit data) ---- */
+var FIN_LS_KEY="levelup-web-finance-v1";
+var finState=null, finLastFailAt=0, finTab="dashboard", finFormKind=null, finEditId=null;
+var finReturnTab="dashboard", finSelAcct="bank1", finDelArm=null;
+var finQuery="", finFType="", finFAcct="", finFCat="", finFFrom="", finFTo="";
+function finFresh(){return {version:1,setupDone:false,accounts:[],transactions:[]};}
+function finShow(msg){
+ if(msg!==SAVE_FAIL_MSG&&Date.now()-finLastFailAt<8000)msg=SAVE_FAIL_MSG;
+ showToast(msg);
+}
+function finSave(){
+ try{localStorage.setItem(FIN_LS_KEY,JSON.stringify(finState));finLastFailAt=0;return true;}
+ catch(e){finLastFailAt=Date.now();try{showToast(SAVE_FAIL_MSG);}catch(_){}return false;}
+}
+function finSanitize(p){
+ if(!p||p.version!==1||typeof p.setupDone!=="boolean"||!Array.isArray(p.accounts)||!Array.isArray(p.transactions))return null;
+ var defaults=finDefaultAccounts({},0),byId={};
+ defaults.forEach(function(d){byId[d.id]=d;});
+ var accounts=[];
+ if(p.setupDone){
+  for(var i=0;i<p.accounts.length;i++){var a=p.accounts[i];
+   if(!a||!byId[a.id]||!(Number.isInteger(a.openingPaise)&&a.openingPaise>=0))return null;
+   var d=byId[a.id];
+   accounts.push({id:d.id,name:(typeof a.name==="string"&&a.name.trim())?a.name.trim().slice(0,40):d.name,
+    type:d.type,openingPaise:a.openingPaise,sortOrder:d.sortOrder,createdAt:Number.isFinite(a.createdAt)?a.createdAt:0});
+  }
+  accounts.sort(function(x,y){return x.sortOrder-y.sortOrder;});
+  if(accounts.length!==4)return null;
+  for(var j=0;j<FIN_ACCOUNT_IDS.length;j++){var found=false;
+   accounts.forEach(function(x){if(x.id===FIN_ACCOUNT_IDS[j])found=true;});
+   if(!found)return null;}
+ } else accounts=[];
+ var txs=[],seen={};
+ p.transactions.forEach(function(tx){
+  if(!tx||typeof tx.id!=="string"||!tx.id||seen[tx.id])return;
+  if(FIN_TYPES.indexOf(tx.type)<0)return;
+  if(!(Number.isInteger(tx.amountPaise)&&tx.amountPaise>0))return;
+  if(!Number.isInteger(tx.epochDay))return;
+  if(FIN_ACCOUNT_IDS.indexOf(tx.accountId)<0)return;
+  var cp=null;
+  if(tx.type==="TRANSFER"){
+   if(FIN_ACCOUNT_IDS.indexOf(tx.counterpartyAccountId)<0||tx.counterpartyAccountId===tx.accountId)return;
+   cp=tx.counterpartyAccountId;
+  }
+  seen[tx.id]=true;
+  txs.push({id:tx.id,type:tx.type,accountId:tx.accountId,counterpartyAccountId:cp,
+   amountPaise:tx.amountPaise,category:finSanitizedCategory(tx.type,tx.category),
+   epochDay:tx.epochDay,description:typeof tx.description==="string"?tx.description.slice(0,200):"",
+   createdAt:Number.isFinite(tx.createdAt)?tx.createdAt:0,updatedAt:Number.isFinite(tx.updatedAt)?tx.updatedAt:0});
+ });
+ return {version:1,setupDone:p.setupDone,accounts:accounts,transactions:txs};
+}
+function finLoad(){
+ var raw=null;
+ try{raw=localStorage.getItem(FIN_LS_KEY);}catch(e){return finFresh();}
+ if(!raw)return finFresh();
+ try{var s=finSanitize(JSON.parse(raw));if(s)return s;}catch(e){}
+ try{localStorage.setItem(FIN_LS_KEY+":corrupt-backup",raw);}catch(e){}
+ return finFresh();
+}
+function finEnsure(){if(!finState)finState=finLoad();return finState;}
+function finAcct(id){if(!finState)return null;for(var i=0;i<finState.accounts.length;i++)if(finState.accounts[i].id===id)return finState.accounts[i];return null;}
+function finAcctName(id){var a=finAcct(id);return a?a.name:id;}
+function finTypeLabel(t){return t==="BANK"?"Bank account":t==="FAMPAY"?"FamPay":t==="CASH"?"Cash":t;}
+function finBal(id){return finBalanceFor(id,finState.accounts,finState.transactions);}
+function finTotalNow(){return finTotalBalance(finState.accounts,finState.transactions);}
+function finPillHTML(){
+ return '<span class="balancepill finpill" role="status" aria-label="Total money '+esc(finFormatINR(finTotalNow()))+'"><span class="blab">Total money</span><span>'+esc(finFormatINR(finTotalNow()))+'</span></span>';
+}
+function finHeaderHTML(title){
+ return '<div class="topbar">'+finPillHTML()+'<span class="sp"></span>'
+  +'<button class="iconbtn" onclick="openChooser()" aria-label="Back to module chooser">\u2190</button></div>'
+  +(title?'<div style="font-size:20px;font-weight:600;margin-top:10px">'+esc(title)+'</div>':'');
+}
+function finTabsHTML(){
+ var tabs=[["dashboard","Dashboard"],["accounts","Accounts"],["history","History"],["analytics","Analytics"],["settings","Settings"]];
+ var h='<div class="stabrow" role="tablist" aria-label="Finance sections">';
+ tabs.forEach(function(t){h+='<button class="stab'+(finTab===t[0]?" sel":"")+'" onclick="finGoTab(\''+t[0]+'\')" aria-label="'+t[1]+'">'+t[1]+'</button>';});
+ return h+'</div>';
+}
+function finGoTab(t){finTab=t;finFormKind=null;finEditId=null;finDelArm=null;render();}
+function finOpenAccount(id){finSelAcct=id;finGoTab("accounts");}
+function finTxById(id){for(var i=0;i<finState.transactions.length;i++)if(finState.transactions[i].id===id)return finState.transactions[i];return null;}
+function finTxLine(tx,focusId){
+ var day=fmtDayShort(tx.epochDay);
+ if(tx.type==="INCOME")return "Income "+finFormatSignedINR(tx.amountPaise)+" \u00B7 "+finAcctName(tx.accountId)+" \u00B7 "+day;
+ if(tx.type==="EXPENSE")return "Expense "+finFormatSignedINR(-tx.amountPaise)+" \u00B7 "+finAcctName(tx.accountId)+" \u00B7 "+day;
+ if(tx.type==="TRANSFER"){
+  var from=finAcctName(tx.accountId),to=finAcctName(tx.counterpartyAccountId);
+  if(focusId&&tx.counterpartyAccountId===focusId)return "Transfer in "+finFormatSignedINR(tx.amountPaise)+" \u00B7 from "+from+" \u00B7 "+day;
+  if(focusId&&tx.accountId===focusId)return "Transfer out "+finFormatSignedINR(-tx.amountPaise)+" \u00B7 to "+to+" \u00B7 "+day;
+  return "Transfer "+finFormatINR(tx.amountPaise)+" \u00B7 "+from+" \u2192 "+to+" \u00B7 "+day;
+ }
+ return tx.type+" "+finFormatINR(tx.amountPaise)+" \u00B7 "+day;
+}
+function finTxRowHTML(tx,showActions){
+ var amt=tx.type==="INCOME"?finFormatSignedINR(tx.amountPaise):tx.type==="EXPENSE"?finFormatSignedINR(-tx.amountPaise):finFormatINR(tx.amountPaise);
+ var cls=tx.type==="INCOME"?"pos":tx.type==="EXPENSE"?"negp":"";
+ var glyph=tx.type==="INCOME"?"+":tx.type==="EXPENSE"?"\u2212":"\u21C4";
+ var title=tx.type==="TRANSFER"?finAcctName(tx.accountId)+" \u2192 "+finAcctName(tx.counterpartyAccountId):finAcctName(tx.accountId);
+ var h='<div class="card" style="padding:12px;margin-bottom:8px"><div style="display:flex;gap:10px;align-items:flex-start">'
+  +'<span style="width:38px;height:38px;min-width:38px;border-radius:11px;background:var(--card2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-weight:900" class="'+cls+'">'+glyph+'</span>'
+  +'<span style="min-width:0;flex:1"><span style="display:block;font-weight:700;font-size:14px">'+esc(title)+'</span>'
+  +'<span style="display:block;color:var(--muted);font-size:12px;margin-top:2px">'+esc(tx.category)+' \u00B7 '+esc(fmtDayLong(tx.epochDay))+'</span>';
+ if(tx.description)h+='<span style="display:block;color:var(--muted);font-size:12px;margin-top:2px">'+esc(tx.description)+'</span>';
+ h+='</span><span class="txpts '+cls+'">'+esc(amt)+'</span></div>';
+ if(showActions){
+  h+='<div class="fintxacts"><button class="smallbtn" onclick="finOpenForm(\''+tx.type+'\',\''+tx.id+'\')" aria-label="Edit transaction">Edit</button>';
+  if(finDelArm===tx.id){
+   h+='<button class="smallbtn dng" onclick="finDeleteTx(\''+tx.id+'\')" aria-label="Confirm delete">Delete again to confirm</button><button class="smallbtn" onclick="finDelArm=null;finHistRefresh()" aria-label="Cancel delete">Cancel</button>';
+  }else{
+   h+='<button class="smallbtn dng" onclick="finDelArm=\''+tx.id+'\';finHistRefresh()" aria-label="Delete transaction">Delete</button>';
+  }
+  h+='</div>';
+ }
+ return h+'</div>';
+}
+function finAllCategories(){
+ var seen={},out=[];
+ FIN_INCOME_CATEGORIES.concat(FIN_EXPENSE_CATEGORIES).concat([FIN_TRANSFER_CATEGORY]).forEach(function(c){
+  if(!seen[c]){seen[c]=true;out.push(c);}});
+ return out;
+}
+function finHistoryFiltered(){
+ var fromEd=finFFrom?parseDateInput(finFFrom):null,toEd=finFTo?parseDateInput(finFTo):null;
+ return finFilterTransactions(finState.transactions,finState.accounts,{
+  query:finQuery,accountId:finFAcct||null,type:finFType||null,category:finFCat||null,
+  fromEpochDay:fromEd,toEpochDay:toEd});
+}
+function finHistoryListHTML(){
+ var list=finHistoryFiltered();
+ if(!list.length)return '<div class="card empty"><div class="et">No transactions match</div>Try different filters, or add income, an expense, or a transfer.</div>';
+ return list.map(function(tx){return finTxRowHTML(tx,true);}).join("");
+}
+function finHistRefresh(){var el=document.getElementById("finHistList");if(el)el.innerHTML=finHistoryListHTML();}
+function finDeleteTx(id){
+ finState.transactions=finState.transactions.filter(function(tx){return tx.id!==id;});
+ finDelArm=null;
+ var ok=finSave();finHistRefresh();finShow(ok?"Transaction deleted":SAVE_FAIL_MSG);
+}
+function openChooser(){screen="chooser";render();}
+function openHabitModule(){detailId=null;screen="home";render();}
+function openFinanceModule(){finEnsure();finTab="dashboard";finFormKind=null;finEditId=null;screen="finance";render();}
+function finOpenForm(kind,editId){
+ finFormKind=kind;finEditId=editId||null;finReturnTab=finTab||"dashboard";render();
+}
+function finCancelForm(){finFormKind=null;finEditId=null;finTab=finReturnTab||"dashboard";render();}
+function renderChooser(){
+ finEnsure();
+ var setup=finState.setupDone;
+ var h='<div style="padding-top:18px"><div style="font-size:27px;font-weight:800;text-align:center;line-height:1.2">LevelUp</div>'
+  +'<div class="subtitle" style="text-align:center;margin-top:4px">Choose a tracker</div>';
+ h+='<div class="card" style="padding:16px;margin-top:18px"><div style="font-size:17px;font-weight:800">Habit Tracker</div>'
+  +'<div class="hint">Balance '+fmtInt(balance())+' points \u00B7 habits, streaks and discipline.</div>'
+  +'<button class="bigbtn" onclick="openHabitModule()">Open Habit Tracker</button></div>';
+ h+='<div class="card" style="padding:16px;margin-top:12px"><div style="font-size:17px;font-weight:800">Finance Tracker</div>';
+ if(setup)h+='<div class="hint">Total money '+esc(finFormatINR(finTotalNow()))+' \u00B7 Bank Account 1, Bank Account 2, FamPay and Cash.</div><button class="bigbtn" onclick="openFinanceModule()">Open Finance Tracker</button>';
+ else h+='<div class="hint">Set up Bank Account 1, Bank Account 2, FamPay and Cash with opening balances.</div><button class="bigbtn" onclick="openFinanceModule()">Set up Finance Tracker</button>';
+ h+='</div><div class="hint" style="text-align:center;margin-top:14px">Everything works offline on this device. Finance entries are manual \u2014 no bank connection.</div></div>';
+ return h;
+}
+function renderFinSetup(){
+ var labels=[["bank1","Bank Account 1"],["bank2","Bank Account 2"],["fampay","FamPay"],["cash","Cash"]];
+ var h='<div class="topbar"><div class="topw"><div class="title" style="font-size:20px;font-weight:600">Finance Tracker</div><div class="subtitle">Set up</div></div>'
+  +'<button class="iconbtn" onclick="openChooser()" aria-label="Back to module chooser">\u2190</button></div>';
+ h+='<div class="card" style="padding:16px;margin-top:12px"><div style="font-weight:850;font-size:16px">Set up Finance Tracker</div>'
+  +'<div class="hint">Enter the opening balance you have in each account right now. Enter 0 if an account has nothing \u2014 nothing is assumed for you.</div>';
+ labels.forEach(function(l){
+  h+='<div class="flabel">'+esc(l[1])+' opening balance (\u20B9)</div><input class="field" id="finOpen-'+l[0]+'" type="text" inputmode="decimal" placeholder="e.g. 5000 or 0" aria-label="'+esc(l[1])+' opening balance">';
+ });
+ h+='<button class="bigbtn" onclick="finSubmitSetup()">Save opening balances</button>'
+  +'<div class="hint">You can rename the bank accounts and correct an opening balance later in Finance settings.</div></div>';
+ return h;
+}
+function finSubmitSetup(){
+ var ids=FIN_ACCOUNT_IDS,openings={},i;
+ for(i=0;i<ids.length;i++){
+  var el=document.getElementById("finOpen-"+ids[i]);
+  var parsed=finParseOpeningPaise(el?el.value:"");
+  if(parsed===null){finShow("Enter an opening balance for every account (0 is allowed if it is empty).");if(el)el.focus();return;}
+  openings[ids[i]]=parsed;
+ }
+ finState.accounts=finDefaultAccounts(openings,Date.now());
+ finState.transactions=[];finState.setupDone=true;
+ var ok=finSave();finTab="dashboard";render();
+ finShow(ok?"Finance Tracker set up":SAVE_FAIL_MSG);
+}
+function finAcctOptions(selectedId){
+ return finState.accounts.map(function(a){
+  return '<option value="'+esc(a.id)+'"'+(a.id===selectedId?" selected":"")+'>'+esc(a.name)+'</option>';}).join("");
+}
+function renderFinForm(){
+ var kind=finFormKind,editing=finEditId?finTxById(finEditId):null;
+ if(editing)kind=editing.type;
+ var isTransfer=kind==="TRANSFER";
+ var title=editing?("Edit "+(kind==="INCOME"?"income":kind==="EXPENSE"?"expense":"transfer"))
+  :kind==="INCOME"?"Add income":kind==="EXPENSE"?"Add expense":"Transfer money";
+ var cats=kind==="INCOME"?FIN_INCOME_CATEGORIES:kind==="EXPENSE"?FIN_EXPENSE_CATEGORIES:[FIN_TRANSFER_CATEGORY];
+ var defAcct=editing?editing.accountId:(finState.accounts[0]?finState.accounts[0].id:"bank1");
+ var defTo=editing?editing.counterpartyAccountId:((finState.accounts[1]||{}).id||"fampay");
+ var defCat=editing?editing.category:cats[0];
+ var defDate=editing?toDateInput(editing.epochDay):toDateInput(todayEpoch());
+ var h=finHeaderHTML(title)+finTabsHTML();
+ h+='<div class="card" style="padding:16px;margin-top:8px"><div style="font-weight:850;font-size:16px">'+esc(title)+'</div>';
+ h+='<div class="hint">'+(kind==="INCOME"?"Increases only the chosen account balance.":kind==="EXPENSE"?"Decreases only the chosen account balance.":"Moves money between your own accounts. The total stays the same, and transfers never count as income or expenses.")+'</div>';
+ h+='<div class="flabel">Amount (\u20B9)</div><input class="field" id="finAmt" type="text" inputmode="decimal" placeholder="e.g. 250 or 1000.50" value="'+esc(editing?finPaiseToInputText(editing.amountPaise):"")+'" aria-label="Amount">';
+ var acctLabel=kind==="INCOME"?"Destination account":kind==="EXPENSE"?"Source account":"From account";
+ h+='<div class="flabel">'+acctLabel+'</div><select class="field" id="finAcct" aria-label="'+acctLabel+'">'+finAcctOptions(defAcct)+'</select>';
+ if(isTransfer)h+='<div class="flabel">To account</div><select class="field" id="finToAcct" aria-label="To account">'+finAcctOptions(defTo)+'</select>';
+ if(isTransfer){
+  h+='<div class="flabel">Category</div><div class="field" aria-label="Category">Transfer</div>';
+ }else{
+  h+='<div class="flabel">Category</div><select class="field" id="finCat" aria-label="Category">'
+   +cats.map(function(c){return '<option value="'+esc(c)+'"'+(c===defCat?" selected":"")+'>'+esc(c)+'</option>';}).join("")+'</select>';
+ }
+ h+='<div class="flabel">Date</div><input class="field" id="finDate" type="date" value="'+esc(defDate)+'" aria-label="Date">';
+ h+='<div class="flabel">Description or note</div><input class="field" id="finDesc" type="text" maxlength="200" placeholder="Optional note" value="'+esc(editing?(editing.description||""):"")+'" aria-label="Description or note">';
+ h+='<button class="bigbtn" onclick="finSubmitForm()">'+(editing?"Save changes":title)+'</button><button class="btn2" onclick="finCancelForm()">Cancel</button></div>';
+ return h;
+}
+function finSubmitForm(){
+ var editing=finEditId?finTxById(finEditId):null;
+ var kind=editing?editing.type:finFormKind;
+ var amtEl=document.getElementById("finAmt"),acctEl=document.getElementById("finAcct");
+ var dateEl=document.getElementById("finDate"),descEl=document.getElementById("finDesc");
+ var amount=finParseAmountPaise(amtEl?amtEl.value:"");
+ if(amount===null){finShow("Enter a valid amount");if(amtEl)amtEl.focus();return;}
+ var dateVal=dateEl?dateEl.value:"";
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(dateVal)){finShow("Choose a valid date");if(dateEl)dateEl.focus();return;}
+ var epochDay=parseDateInput(dateVal);
+ var accountId=acctEl?acctEl.value:"";
+ var catEl=document.getElementById("finCat");
+ var category=finSanitizedCategory(kind,catEl?catEl.value:"Other");
+ var counterparty=null;
+ if(kind==="TRANSFER"){
+  var toEl=document.getElementById("finToAcct");counterparty=toEl?toEl.value:"";
+  if(accountId===counterparty){finShow("Choose two different accounts for a transfer");return;}
+  var without=finState.transactions.filter(function(tx){return !editing||tx.id!==editing.id;});
+  if(!finValidTransfer(accountId,counterparty,amount,finState.accounts,without)){
+   finShow("Not enough money in "+finAcctName(accountId)+" for this transfer");return;
+  }
+ }
+ var now=Date.now();
+ var tx={id:editing?editing.id:("fin-"+now.toString(36)+"-"+Math.random().toString(36).slice(2,9)),
+  type:kind,accountId:accountId,counterpartyAccountId:counterparty,amountPaise:amount,
+  category:category,epochDay:epochDay,description:descEl?descEl.value.trim().slice(0,200):"",
+  createdAt:editing?editing.createdAt:now,updatedAt:now};
+ if(editing){
+  finState.transactions=finState.transactions.map(function(t){return t.id===editing.id?tx:t;});
+ }else finState.transactions.push(tx);
+ var okMsg=editing?"Transaction updated":kind==="INCOME"?"Income added":kind==="EXPENSE"?"Expense added":"Transfer done";
+ finFormKind=null;finEditId=null;finTab=finReturnTab==="history"?"history":"dashboard";
+ var ok=finSave();render();finShow(ok?okMsg:SAVE_FAIL_MSG);
+}
+function finStatHTML(label,paise,signed){
+ var v=signed?finFormatSignedINR(paise):finFormatINR(paise);
+ var cls=paise<0?"negp":"";
+ return '<div class="finstat"><div class="fl">'+esc(label)+'</div><div class="fv '+cls+'">'+esc(v)+'</div></div>';
+}
+function renderFinDashboard(){
+ var ti=todayInfo(),txs=finState.transactions;
+ var today=finTodaySummary(txs,ti.epoch);
+ var month=finMonthSummary(txs,epochOf(ti.y,ti.m,1),epochOf(ti.y,ti.m+1,1)-1);
+ var total=finTotalNow(),stats=finAllAccountStats(finState.accounts,txs);
+ var h=finHeaderHTML("Finance Tracker")+finTabsHTML();
+ h+='<div class="hint" style="margin-top:2px">Real money across four accounts. Transfers never count as income or expenses.</div>';
+ h+='<div class="card" style="padding:16px;margin-top:10px"><div style="font-size:12px;font-weight:850;letter-spacing:1.2px;color:var(--muted)">OVERALL MONEY BALANCE</div>'
+  +'<div style="font-size:26px;font-weight:700;margin-top:5px">'+esc(finFormatINR(total))+'</div>'
+  +'<div class="finstatgrid">'+finStatHTML("Today in",today.incomePaise)+finStatHTML("Today out",today.expensePaise)+finStatHTML("Today net",today.netPaise,true)+'</div>'
+  +'<div class="finstatgrid">'+finStatHTML(MON3[ti.m-1]+" in",month.incomePaise)+finStatHTML("Out",month.expensePaise)+finStatHTML("Net savings",month.netPaise,true)+'</div></div>';
+ h+='<div class="finbtnrow"><button class="bigbtn" onclick="finOpenForm(\'INCOME\')" aria-label="Add income">+ Income</button><button class="bigbtn" style="background:var(--card2);color:var(--text);border:1px solid var(--border)" onclick="finOpenForm(\'EXPENSE\')" aria-label="Add expense">\u2212 Expense</button></div>';
+ h+='<button class="btn2" onclick="finOpenForm(\'TRANSFER\')" aria-label="Transfer between accounts">\u21C4 Transfer between accounts</button>';
+ h+='<div style="font-weight:800;font-size:15px;margin:18px 2px 8px">Accounts</div>';
+ stats.forEach(function(s){
+  h+='<button class="card" style="width:100%;text-align:left;padding:14px 16px;margin-bottom:10px" onclick="finOpenAccount(\''+s.account.id+'\')" aria-label="Open '+esc(s.account.name)+'">'
+   +'<span style="display:flex;align-items:flex-start;gap:10px"><span style="flex:1;min-width:0"><span style="display:block;font-size:15px;font-weight:700">'+esc(s.account.name)+'</span>'
+   +'<span style="display:block;font-size:12px;color:var(--muted);margin-top:2px">'+esc(finTypeLabel(s.account.type))+'</span></span>'
+   +'<span style="font-size:16px;font-weight:800;white-space:nowrap">'+esc(finFormatINR(s.currentPaise))+'</span></span>';
+  var recent=finRecentForAccount(s.account.id,txs,2);
+  if(!recent.length)h+='<span style="display:block;font-size:12px;color:var(--muted);margin-top:8px">No transactions yet</span>';
+  else recent.forEach(function(tx){h+='<span style="display:block;font-size:12px;color:var(--muted);margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(finTxLine(tx,s.account.id))+'</span>';});
+  h+='</button>';
+ });
+ h+='<div style="display:flex;align-items:center;margin:16px 2px 8px"><span style="font-weight:800;font-size:15px;flex:1">Recent transactions</span><button class="smallbtn" onclick="finGoTab(\'history\')" aria-label="See all transactions">See all</button></div>';
+ if(!txs.length)h+='<div class="card empty"><div class="et">No money recorded yet</div>Add income, an expense, or a transfer to begin.</div>';
+ else{
+  var sorted=txs.slice().sort(function(a,b){return b.epochDay-a.epochDay||b.createdAt-a.createdAt;}).slice(0,5);
+  sorted.forEach(function(tx){h+=finTxRowHTML(tx,false);});
+ }
+ return h;
+}
+function renderFinAccounts(){
+ var txs=finState.transactions;
+ var selected=finAcct(finSelAcct)||finState.accounts[0];
+ if(selected)finSelAcct=selected.id;
+ var h=finHeaderHTML("Accounts")+finTabsHTML();
+ h+='<div class="chips" style="margin-top:10px">';
+ finState.accounts.forEach(function(a){
+  h+='<button class="chip'+(selected&&a.id===selected.id?" sel":"")+'" onclick="finSelAcct=\''+a.id+'\';render()" aria-label="'+esc(a.name)+'">'+esc(a.name)+' \u00B7 '+esc(finFormatINR(finBal(a.id)))+'</button>';
+ });
+ h+='</div>';
+ if(selected){
+  var s=finAccountStats(selected,txs);
+  h+='<div class="card" style="padding:16px"><div style="font-size:16px;font-weight:800">'+esc(selected.name)+'</div>'
+   +'<div class="hint">'+esc(finTypeLabel(selected.type))+'</div>'
+   +'<div style="font-size:24px;font-weight:700;margin-top:8px">'+esc(finFormatINR(s.currentPaise))+'</div>'
+   +'<div class="finstatgrid">'+finStatHTML("Opening balance",s.openingPaise)+finStatHTML("Total income",s.incomePaise)+finStatHTML("Total expenses",s.expensePaise)+'</div>'
+   +'<div class="finstatgrid">'+finStatHTML("Transferred in",s.transferInPaise)+finStatHTML("Transferred out",s.transferOutPaise)+finStatHTML("Net change",s.netChangePaise,true)+'</div>'
+   +'<div class="hint">Transactions: '+s.transactionCount+'</div></div>';
+  h+='<div style="font-weight:800;font-size:14px;margin:16px 2px 8px">Recent in this account</div>';
+  var recent=finRecentForAccount(selected.id,txs,10);
+  if(!recent.length)h+='<div class="card empty"><div class="et">No transactions yet</div>This account has no recorded money movement.</div>';
+  else recent.forEach(function(tx){h+=finTxRowHTML(tx,false);});
+ }
+ var c=finCombinedStats(finState.accounts,txs);
+ h+='<div class="card" style="padding:16px;margin-top:14px"><div style="font-weight:800;font-size:15px">Combined statistics</div>'
+  +'<div class="finstatgrid">'+finStatHTML("Opening",c.openingPaise)+finStatHTML("Current total",c.currentPaise)+finStatHTML("Net change",c.netChangePaise,true)+'</div>'
+  +'<div class="finstatgrid">'+finStatHTML("Total income",c.incomePaise)+finStatHTML("Total expenses",c.expensePaise)+finStatHTML("Transactions",c.transactionCount)+'</div>'
+  +'<div class="hint">Transferred in '+esc(finFormatINR(c.transferInPaise))+' \u00B7 Transferred out '+esc(finFormatINR(c.transferOutPaise))+' \u00B7 Net change '+esc(finFormatSignedINR(c.netChangePaise))+' \u00B7 '+c.transactionCount+' transactions. Internal transfers are excluded from income and expenses.</div></div>';
+ return h;
+}
+function renderFinHistory(){
+ var h=finHeaderHTML("History")+finTabsHTML();
+ h+='<div class="card" style="padding:14px 16px;margin-top:10px">';
+ h+='<div class="flabel" style="margin-top:0">Search</div><input class="field" id="finQ" type="text" placeholder="Search description, category or account" value="'+esc(finQuery)+'" aria-label="Search transactions" oninput="finQuery=this.value;finHistRefresh()">';
+ h+='<div class="flabel">Account</div><select class="field" id="finFA" aria-label="Filter by account" onchange="finFAcct=this.value;finHistRefresh()"><option value="">All accounts</option>'
+  +finState.accounts.map(function(a){return '<option value="'+a.id+'"'+(finFAcct===a.id?" selected":"")+'>'+esc(a.name)+'</option>';}).join("")+'</select>';
+ h+='<div class="flabel">Type</div><select class="field" id="finFT" aria-label="Filter by type" onchange="finFType=this.value;finHistRefresh()">'
+  +[["","All types"],["INCOME","Income"],["EXPENSE","Expense"],["TRANSFER","Transfer"]].map(function(o){return '<option value="'+o[0]+'"'+(finFType===o[0]?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select>';
+ h+='<div class="flabel">Category</div><select class="field" id="finFC" aria-label="Filter by category" onchange="finFCat=this.value;finHistRefresh()"><option value="">All categories</option>'
+  +finAllCategories().map(function(cn){return '<option value="'+esc(cn)+'"'+(finFCat===cn?" selected":"")+'>'+esc(cn)+'</option>';}).join("")+'</select>';
+ h+='<div class="flabel">From date</div><input class="field" id="finFF" type="date" value="'+esc(finFFrom)+'" aria-label="From date" onchange="finFFrom=this.value;finHistRefresh()">';
+ h+='<div class="flabel">To date</div><input class="field" id="finFTo" type="date" value="'+esc(finFTo)+'" aria-label="To date" onchange="finFTo=this.value;finHistRefresh()">';
+ h+='<button class="btn2" onclick="finQuery=\'\';finFType=\'\';finFAcct=\'\';finFCat=\'\';finFFrom=\'\';finFTo=\'\';render()" aria-label="Clear filters">Clear filters</button></div>';
+ h+='<div style="font-weight:800;font-size:14px;margin:16px 2px 8px">Transactions</div><div id="finHistList">'+finHistoryListHTML()+'</div>';
+ return h;
+}
+function finSummaryCard(title,s){
+ return '<div class="card" style="padding:14px 16px;margin-bottom:10px"><div style="font-weight:800;font-size:14px">'+esc(title)+'</div>'
+  +'<div class="finstatgrid" style="grid-template-columns:1fr 1fr">'+finStatHTML("Income",s.incomePaise)+finStatHTML("Expenses",s.expensePaise)+'</div>'
+  +'<div class="hint">Net '+esc(finFormatSignedINR(s.netPaise))+'</div></div>';
+}
+function finRowsHTML(rows){
+ if(!rows.length)return '<div class="hint">None recorded yet.</div>';
+ return rows.map(function(r){return '<div style="display:flex;gap:10px;padding:5px 0"><span style="flex:1;min-width:0">'+esc(r[0])+'</span><span style="font-weight:700;white-space:nowrap">'+esc(finFormatINR(r[1]))+'</span></div>';}).join("");
+}
+function renderFinAnalytics(){
+ var ti=todayInfo(),txs=finState.transactions;
+ var monthStart=epochOf(ti.y,ti.m,1),monthEnd=epochOf(ti.y,ti.m+1,1)-1;
+ var h=finHeaderHTML("Analytics")+finTabsHTML();
+ h+='<div class="hint" style="margin-top:4px">Calculated from your recorded transactions only. Transfers are excluded from income and expenses.</div>';
+ h+='<div style="margin-top:12px">'+finSummaryCard("Today",finRangeSummary(txs,ti.epoch,ti.epoch))
+  +finSummaryCard("Last 7 days",finRangeSummary(txs,ti.epoch-6,ti.epoch))
+  +finSummaryCard("This month ("+MONTHS[ti.m-1]+")",finRangeSummary(txs,monthStart,monthEnd));
+ var mnet=finRangeSummary(txs,monthStart,monthEnd).netPaise;
+ h+='<div class="hint" style="margin-bottom:12px">'+(mnet>=0?("This month you are "+finFormatINR(mnet)+" ahead (savings)."):("This month you are "+finFormatINR(-mnet)+" behind (deficit)."))+'</div>';
+ h+=finSummaryCard("Last 30 days",finRangeSummary(txs,ti.epoch-29,ti.epoch))+'</div>';
+ h+='<div class="card" style="padding:14px 16px;margin-bottom:10px"><div style="font-weight:800;font-size:14px">Spending by category (this month)</div>'+finRowsHTML(finCategoryTotals(txs,"EXPENSE",monthStart,monthEnd))+'</div>';
+ h+='<div class="card" style="padding:14px 16px;margin-bottom:10px"><div style="font-weight:800;font-size:14px">Income by category (this month)</div>'+finRowsHTML(finCategoryTotals(txs,"INCOME",monthStart,monthEnd))+'</div>';
+ h+='<div class="card" style="padding:14px 16px;margin-bottom:10px"><div style="font-weight:800;font-size:14px">Spending by account (this month)</div>'
+  +finRowsHTML(finAccountExpenseTotals(finState.accounts,txs,monthStart,monthEnd).map(function(p){return [p[0].name,p[1]];}))+'</div>';
+ var sel=finAcct(finSelAcct)||finState.accounts[0];
+ h+='<div style="font-weight:800;font-size:14px;margin:14px 2px 8px">Balance history (last 14 days)</div><div class="chips">';
+ finState.accounts.forEach(function(a){h+='<button class="chip'+(sel&&a.id===sel.id?" sel":"")+'" onclick="finSelAcct=\''+a.id+'\';render()" aria-label="'+esc(a.name)+'">'+esc(a.name)+'</button>';});
+ h+='</div>';
+ if(sel){
+  var days=[];for(var d=13;d>=0;d--)days.push(ti.epoch-d);
+  h+='<div class="card" style="padding:12px 16px">'+finBalanceHistory(sel.id,finState.accounts,txs,days).map(function(p){
+   return '<div style="display:flex;gap:10px;padding:4px 0"><span style="flex:1;color:var(--muted);font-size:13px">'+esc(fmtDayShort(p[0]))+'</span><span style="font-weight:700;font-size:13px">'+esc(finFormatINR(p[1]))+'</span></div>';}).join("")+'</div>';
+ }
+ return h;
+}
+function finSaveRename(id){
+ var el=document.getElementById("finRename-"+id),a=finAcct(id);
+ var name=el?el.value.trim().slice(0,40):"";
+ if(!a||!name){finShow("Enter a new name");return;}
+ a.name=name;var ok=finSave();render();finShow(ok?"Account renamed":SAVE_FAIL_MSG);
+}
+function finSaveOpening(id){
+ var el=document.getElementById("finOpen-"+id),a=finAcct(id);
+ var parsed=finParseOpeningPaise(el?el.value:"");
+ if(!a||parsed===null){finShow("Enter a valid opening balance (0 allowed)");return;}
+ a.openingPaise=parsed;var ok=finSave();render();finShow(ok?"Opening balance saved":SAVE_FAIL_MSG);
+}
+function renderFinSettings(){
+ var h=finHeaderHTML("Finance settings")+finTabsHTML();
+ h+='<div class="hint" style="margin-top:4px">Real money only \u2014 completely separate from habit points, Balance, discipline and recovery.</div>';
+ h+='<div style="font-weight:800;font-size:15px;margin:16px 2px 8px">Rename bank accounts</div>';
+ finState.accounts.filter(function(a){return a.type==="BANK";}).forEach(function(a){
+  h+='<div class="card" style="padding:14px 16px;margin-bottom:10px"><div style="font-size:13px;color:var(--muted)">'+esc(a.name)+'</div>'
+   +'<div class="flabel">New name</div><input class="field" id="finRename-'+a.id+'" type="text" maxlength="40" value="'+esc(a.name)+'" aria-label="New name for '+esc(a.name)+'">'
+   +'<button class="bigbtn" onclick="finSaveRename(\''+a.id+'\')">Save name</button></div>';
+ });
+ h+='<div style="font-weight:800;font-size:15px;margin:16px 2px 8px">Opening balances</div><div class="hint">Changing an opening balance recalculates that account from its real transactions.</div>';
+ finState.accounts.forEach(function(a){
+  h+='<div class="card" style="padding:14px 16px;margin-bottom:10px"><div style="font-size:13px;color:var(--muted)">'+esc(a.name)+'</div>'
+   +'<div class="flabel">Opening balance (\u20B9)</div><input class="field" id="finOpen-'+a.id+'" type="text" inputmode="decimal" value="'+esc(finPaiseToInputText(a.openingPaise))+'" aria-label="Opening balance for '+esc(a.name)+'">'
+   +'<button class="bigbtn" onclick="finSaveOpening(\''+a.id+'\')">Save opening balance</button></div>';
+ });
+ h+='<div class="card" style="padding:14px 16px;margin-top:14px"><div style="font-weight:800;font-size:14px">Offline and manual</div><div class="hint">All money records stay in this browser and are entered by you. LevelUp never connects to a bank and never asks for bank passwords, PINs or OTPs.</div></div>';
+ return h;
+}
+function renderFinance(){
+ finEnsure();
+ if(!finState.setupDone)return renderFinSetup();
+ if(finFormKind)return renderFinForm();
+ if(finTab==="accounts")return renderFinAccounts();
+ if(finTab==="history")return renderFinHistory();
+ if(finTab==="analytics")return renderFinAnalytics();
+ if(finTab==="settings")return renderFinSettings();
+ return renderFinDashboard();
+}
 /* ---- render dispatcher & init ---- */
 function render(){
  let html="";
@@ -1985,6 +2608,8 @@ function render(){
   else if(screen==="graph")html=renderGraph();
   else if(screen==="settings")html=renderSettings();
   else if(screen==="calendar")html=renderCalendar();
+  else if(screen==="chooser")html=renderChooser();
+  else if(screen==="finance")html=renderFinance();
   else html=renderHome();
  }catch(e){
   html='<div class="card empty" style="margin-top:20px"><div class="et">Something went wrong</div>'+esc(e.message||e)+'<br><button class="btn2" onclick="goHome()">Back to habits</button></div>';

@@ -69,6 +69,21 @@ class BackupTest {
     }
 
     @Test
+    fun importSanitisesNonFiniteValuesAndUnknownDurations() {
+        val json = """{"app":"LevelUp","version":2,"habits":[{"id":1,"name":"Read","targetValue":1e999,"plannedMinutes":0},{"id":2,"name":"Run","targetValue":5,"plannedMinutes":30}],"completions":[{"habitId":1,"epochDay":20819,"value":-3,"actualMinutes":0},{"habitId":2,"epochDay":20819,"value":1e999,"actualMinutes":5000}],"events":[{"habitId":1,"epochDay":20819,"actualMinutes":45}],"transactions":[]}"""
+        val snap = Backup.importJson(json)
+        assertEquals(1.0, snap.habits[0].targetValue, 0.0001)
+        assertEquals(null, snap.habits[0].plannedMinutes)
+        assertEquals(5.0, snap.habits[1].targetValue, 0.0001)
+        assertEquals(30, snap.habits[1].plannedMinutes)
+        assertEquals(0.0, snap.completions[0].value, 0.0001)
+        assertEquals(null, snap.completions[0].actualMinutes)
+        assertEquals(0.0, snap.completions[1].value, 0.0001)
+        assertEquals(null, snap.completions[1].actualMinutes)
+        assertEquals(45, snap.events[0].actualMinutes)
+    }
+
+    @Test
     fun v2ExportImportRoundTripPreservesV2DataAndNeverExportsSecrets() {
         val original = snapshot()
         val json = Backup.exportJson(original)
@@ -79,7 +94,7 @@ class BackupTest {
         assertFalse(json.contains("hasRecoveryPassphrase"))
         assertFalse(json.contains("backupEnabled"))
         assertFalse(json.contains("backupRepo"))
-        assertTrue(json.contains("\"version\": 5"))
+        assertTrue(json.contains("\"version\": 6"))
 
         val restored = Backup.importJson(json)
         assertEquals(2, restored.habits.size)

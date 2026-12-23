@@ -1,13 +1,42 @@
-# LevelUp — Personal Habit Tracker (Android v3.8.0)
+# LevelUp — Personal Habit Tracker (Android v3.9.0)
 
 LevelUp is a local Android habit tracker built with Kotlin and Jetpack Compose.
-Version 3.8.0 rebuilds the Statistics tab on Android and the webapp with one
-deterministic, offline calculation engine over your actual saved records,
-while keeping the existing package `com.system.habits`, the v3.7.0 discipline
-protocol and the app's established design. Room database v5 migrates existing
-installs in place.
+Version 3.9.0 adds a Finance Tracker alongside the intact Habit Tracker, plus
+native Android home-screen widgets for both modules. Finance manages four
+separate manual money accounts (Bank Account 1, Bank Account 2, FamPay, Cash)
+fully offline, with the combined total shown top-left on Finance screens and
+real link transfers between your own accounts. The habit package
+`com.system.habits`, the v3.8.0 Statistics rebuild, the v3.7.0 discipline
+protocol and the app's established design are all preserved, and existing
+installs migrate in place.
 
-Package: `com.system.habits` · Version `3.8.0` (`versionCode 16`) · minSdk 26 · targetSdk 34
+Package: `com.system.habits` · Version `3.9.0` (`versionCode 17`) · minSdk 26 · targetSdk 34
+
+## What's new in v3.9.0
+
+- **Finance Tracker (Phase 1).** Choose Habit Tracker or Finance Tracker at
+  open. Four independent accounts — Bank Account 1, Bank Account 2, FamPay,
+  Cash — each with its own opening balance (all four entered at setup) and
+  history; bank accounts can be renamed.
+- **Top-left total money.** The combined balance (Bank 1 + Bank 2 + FamPay +
+  Cash) sits in an always-visible pill at the top-left of Finance screens,
+  distinct from the habit points Balance at top-right.
+- **Income, expenses and transfers.** Add Income and Add Expense hit only the
+  selected account. Transfers between your own accounts are one linked
+  transaction: both sides update, the combined total never changes, and
+  transfers never count as income or expenses. Same-account and
+  insufficient-funds transfers are rejected.
+- **History, statistics and analytics.** Searchable/filterable transaction
+  history with edit and confirmed delete, per-account and combined
+  statistics, and daily/weekly/monthly analytics — always
+  Opening + Income + Transfers In - Expenses - Transfers Out.
+- **Native home-screen widgets.** Real Android launcher widgets for both
+  modules — Today's Habits, Habit Progress, LevelUp Balance, Finance Total
+  Money, Daily Finance and a selectable Account widget — reading the same
+  local database, updating after app changes, with a hide-balance option.
+- **Offline and separate.** Finance data is manual and local only (no bank
+  sync or credentials) and stays fully separate from habit points, Balance,
+  discipline penalties and recovery challenges.
 
 ## What's new in v3.8.0
 
@@ -240,7 +269,7 @@ duration fields; rows recorded before durations existed keep them unknown
 (null) and are never backfilled or estimated. v4 added the local discipline
 cycles, failures, level history, recovery tasks and configuration. Earlier
 installs upgrade through the existing v1→v2→v3→v4 migrations first. The package
-ID is unchanged, so v3.8.0 installs as an update with existing habits, Balance,
+ID is unchanged, so v3.9.0 installs as an update with existing habits, Balance,
 transactions, reminders and history preserved.
 
 ## Build

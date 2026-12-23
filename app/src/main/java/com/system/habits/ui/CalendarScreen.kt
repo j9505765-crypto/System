@@ -58,6 +58,7 @@ fun CalendarScreen(
     var selected by remember { mutableStateOf(LocalDate.now()) }
     var noteDraft by remember(selected) { mutableStateOf(notes[selected.toEpochDay()] ?: "") }
     var valueDraft by remember { mutableStateOf("") }
+    var valueInvalid by remember { mutableStateOf(false) }
     val today = LocalDate.now()
     val active = habits.filter { !it.archived }
     val doneByHabitDay = remember(completions) {
@@ -153,12 +154,13 @@ fun CalendarScreen(
                         }
                         if (habit.isQuantified() && valueDraft.isNotEmpty()) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(value = valueDraft, onValueChange = { valueDraft = it }, label = { Text("Value ${habit.unit}") }, singleLine = true, modifier = Modifier.weight(1f))
+                                OutlinedTextField(value = valueDraft, onValueChange = { valueDraft = it; valueInvalid = false }, label = { Text("Value ${habit.unit}") }, singleLine = true, modifier = Modifier.weight(1f))
                                 TextButton(onClick = {
-                                    valueDraft.toDoubleOrNull()?.let { v -> onSetValue(habit.id, selected, v) }
-                                    valueDraft = ""
+                                    val parsed = valueDraft.toDoubleOrNull()
+                                    if (parsed != null && parsed.isFinite() && parsed >= 0.0) { onSetValue(habit.id, selected, parsed); valueDraft = ""; valueInvalid = false } else { valueInvalid = true }
                                 }, enabled = !selected.isAfter(today), colors = readableDisabledTextButtonColors()) { Text("Save") }
                             }
+                            if (valueInvalid) { Text("Enter a number of 0 or more.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { onSetSkipped(habit.id, selected, !skipped) }, enabled = !selected.isAfter(today), colors = readableDisabledTextButtonColors()) { Text(if (skipped) "Unskip" else "Skip this day") }

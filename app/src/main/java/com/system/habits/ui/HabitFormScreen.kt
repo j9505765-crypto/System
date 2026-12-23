@@ -195,7 +195,7 @@ fun HabitFormScreen(
         form.pointsError = null
         val effectiveTrack = if (form.habitType == HabitType.BAD) TrackType.QUIT else form.trackType
         val parsedTarget = form.targetText.replace(",", "").toDoubleOrNull()
-        if ((effectiveTrack == TrackType.COUNT || effectiveTrack == TrackType.MEASURE) && (parsedTarget == null || parsedTarget <= 0)) {
+        if ((effectiveTrack == TrackType.COUNT || effectiveTrack == TrackType.MEASURE) && (parsedTarget == null || !parsedTarget.isFinite() || parsedTarget <= 0)) {
             form.pointsError = "Target must be a number greater than 0 for Count/Measure habits."
             return
         }
@@ -235,7 +235,7 @@ fun HabitFormScreen(
             customPenaltyEvery = customEvery,
             scoringStartEpochDay = initial?.scoringStartEpochDay ?: 0,
             trackType = effectiveTrack.name,
-            targetValue = parsedTarget ?: 1.0,
+            targetValue = parsedTarget?.takeIf { it.isFinite() && it > 0 } ?: 1.0,
             unit = form.unitText.trim(),
             countRule = form.countRule.name,
             categoryId = form.categoryId,

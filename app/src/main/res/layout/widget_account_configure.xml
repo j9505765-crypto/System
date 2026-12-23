@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical" android:padding="20dp" android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:text="Choose account for this widget" android:textSize="18sp" android:textStyle="bold" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="16dp"/>
+    <Button android:id="@+id/cfg_bank1" android:text="Bank Account 1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp"/>
+    <Button android:id="@+id/cfg_bank2" android:text="Bank Account 2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp"/>
+    <Button android:id="@+id/cfg_fampay" android:text="FamPay" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp"/>
+    <Button android:id="@+id/cfg_cash" android:text="Cash" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+</LinearLayout>

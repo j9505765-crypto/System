@@ -221,3 +221,35 @@ data class DisciplineConfigEntity(
     val walkMax: Int = 45,
     val challengeTypesCsv: String = "STUDY,WALK,WORKSPACE,PLANNING"
 )
+
+
+enum class FinanceAccountType { BANK, FAMPAY, CASH }
+
+enum class FinanceTransactionType { INCOME, EXPENSE, TRANSFER }
+
+@Entity(tableName = "finance_accounts")
+data class FinanceAccountEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val type: String = FinanceAccountType.BANK.name,
+    val openingPaise: Long = 0,
+    val sortOrder: Int = 0,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "finance_transactions",
+    indices = [Index(value = ["epochDay"]), Index(value = ["accountId"]), Index(value = ["counterpartyAccountId"])]
+)
+data class FinanceTransactionEntity(
+    @PrimaryKey val id: String,
+    val type: String,
+    val amountPaise: Long,
+    val accountId: String,
+    val counterpartyAccountId: String? = null,
+    val category: String = "Other",
+    val epochDay: Long,
+    val description: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)

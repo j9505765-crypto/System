@@ -18,9 +18,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DisciplineFailureEntity::class,
         DisciplineLevelEventEntity::class,
         RecoveryTaskEntity::class,
-        DisciplineConfigEntity::class
+        DisciplineConfigEntity::class,
+        FinanceAccountEntity::class,
+        FinanceTransactionEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -31,8 +33,20 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
     abstract fun dayNoteDao(): DayNoteDao
     abstract fun disciplineDao(): DisciplineDao
+    abstract fun financeDao(): FinanceDao
 
     companion object {
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Finance is additive only: every v5 habit/Balance/discipline row is preserved untouched.
+                db.execSQL("CREATE TABLE IF NOT EXISTS finance_accounts (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, openingPaise INTEGER NOT NULL, sortOrder INTEGER NOT NULL, createdAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS finance_transactions (id TEXT NOT NULL PRIMARY KEY, type TEXT NOT NULL, amountPaise INTEGER NOT NULL, accountId TEXT NOT NULL, counterpartyAccountId TEXT, category TEXT NOT NULL, epochDay INTEGER NOT NULL, description TEXT NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_finance_transactions_epochDay ON finance_transactions(epochDay)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_finance_transactions_accountId ON finance_transactions(accountId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_finance_transactions_counterpartyAccountId ON finance_transactions(counterpartyAccountId)")
+            }
+        }
+
         val MIGRATION_4_5: Migration = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 // Optional analytics fields are deliberately NULL for legacy rows.

@@ -223,3 +223,47 @@ interface DisciplineDao {
     @Query("DELETE FROM recovery_tasks") suspend fun deleteTasks()
     @Query("DELETE FROM discipline_config") suspend fun deleteConfig()
 }
+
+
+@Dao
+interface FinanceDao {
+    @Query("SELECT * FROM finance_accounts ORDER BY sortOrder ASC, id ASC")
+    fun observeAccounts(): Flow<List<FinanceAccountEntity>>
+
+    @Query("SELECT * FROM finance_accounts ORDER BY sortOrder ASC, id ASC")
+    suspend fun listAccounts(): List<FinanceAccountEntity>
+
+    @Query("SELECT * FROM finance_accounts WHERE id = :id")
+    suspend fun accountById(id: String): FinanceAccountEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAccount(account: FinanceAccountEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAccount(account: FinanceAccountEntity): Long
+
+    @Update
+    suspend fun updateAccount(account: FinanceAccountEntity)
+
+    @Query("DELETE FROM finance_accounts") suspend fun deleteAllAccounts()
+
+    @Query("SELECT * FROM finance_transactions ORDER BY epochDay DESC, createdAt DESC, id DESC")
+    fun observeTransactions(): Flow<List<FinanceTransactionEntity>>
+
+    @Query("SELECT * FROM finance_transactions ORDER BY epochDay DESC, createdAt DESC, id DESC")
+    suspend fun listTransactions(): List<FinanceTransactionEntity>
+
+    @Query("SELECT * FROM finance_transactions WHERE id = :id")
+    suspend fun transactionById(id: String): FinanceTransactionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTransaction(tx: FinanceTransactionEntity): Long
+
+    @Update
+    suspend fun updateTransaction(tx: FinanceTransactionEntity)
+
+    @Query("DELETE FROM finance_transactions WHERE id = :id")
+    suspend fun deleteTransaction(id: String)
+
+    @Query("DELETE FROM finance_transactions") suspend fun deleteAllTransactions()
+}

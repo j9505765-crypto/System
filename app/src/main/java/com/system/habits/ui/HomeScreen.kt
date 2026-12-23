@@ -513,6 +513,7 @@ private fun HabitCard(
             if (habit.isQuantified()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 var manualOpen by remember(habit.id) { mutableStateOf(false) }
+                var manualInvalid by remember(habit.id) { mutableStateOf(false) }
                 var manualText by remember(habit.id, todayValue) { mutableStateOf(formatValue(todayValue)) }
                 val step = if (habit.track() == com.system.habits.data.TrackType.COUNT) 1.0 else 0.5
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -529,8 +530,8 @@ private fun HabitCard(
                     AlertDialog(
                         onDismissRequest = { manualOpen = false },
                         title = { Text("Enter ${habit.name} value") },
-                        text = { OutlinedTextField(value = manualText, onValueChange = { manualText = it }, label = { Text("Value ${habit.unit}") }, singleLine = true) },
-                        confirmButton = { TextButton(onClick = { manualText.toDoubleOrNull()?.let { onSetValue(it) }; manualOpen = false }) { Text("Save") } },
+                        text = { Column { OutlinedTextField(value = manualText, onValueChange = { manualText = it; manualInvalid = false }, label = { Text("Value ${habit.unit}") }, singleLine = true); if (manualInvalid) { Text("Enter a number of 0 or more.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } } },
+                        confirmButton = { TextButton(onClick = { val parsed = manualText.toDoubleOrNull(); if (parsed != null && parsed.isFinite() && parsed >= 0.0) { onSetValue(parsed); manualOpen = false; manualInvalid = false } else { manualInvalid = true } }) { Text("Save") } },
                         dismissButton = { TextButton(onClick = { manualOpen = false }) { Text("Cancel") } }
                     )
                 }

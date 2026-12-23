@@ -78,6 +78,7 @@ fun DetailScreen(
     var showDeleteConfirm by remember(habit.id) { mutableStateOf(false) }
     var selectedDate by remember(habit.id) { mutableStateOf(today) }
     var valueDraft by remember(habit.id, selectedDate) { mutableStateOf("") }
+    var valueInvalid by remember(habit.id, selectedDate) { mutableStateOf(false) }
     var showYear by remember(habit.id) { mutableStateOf(false) }
 
     val streaks = computeStreaks(habit, completed, today)
@@ -337,9 +338,10 @@ fun DetailScreen(
                 )
                 if (habit.isQuantified()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.OutlinedTextField(value = valueDraft, onValueChange = { valueDraft = it }, label = { Text("Value ${habit.unit}") }, singleLine = true, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { valueDraft.toDoubleOrNull()?.let { onSetValue(habit.id, selectedDate, it) }; valueDraft = "" }) { Text("Save") }
+                        androidx.compose.material3.OutlinedTextField(value = valueDraft, onValueChange = { valueDraft = it; valueInvalid = false }, label = { Text("Value ${habit.unit}") }, singleLine = true, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { val parsed = valueDraft.toDoubleOrNull(); if (parsed != null && parsed.isFinite() && parsed >= 0.0) { onSetValue(habit.id, selectedDate, parsed); valueDraft = ""; valueInvalid = false } else { valueInvalid = true } }) { Text("Save") }
                     }
+                    if (valueInvalid) { Text("Enter a number of 0 or more.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = { val step = if (habit.track() == com.system.habits.data.TrackType.COUNT) 1.0 else 0.5; onSetValue(habit.id, selectedDate, (selValue + step).coerceAtLeast(0.0)) }) { Text("+1 step") }
                         TextButton(onClick = { onSetValue(habit.id, selectedDate, habit.targetValue) }) { Text("Mark target met") }

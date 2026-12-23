@@ -26,6 +26,7 @@ class HabitRepository(
     private val categoryDao = database.categoryDao()
     private val noteDao = database.dayNoteDao()
     private val disciplineDao = database.disciplineDao()
+    private val financeDao = database.financeDao()
     private val lock = Mutex()
 
     val habitsFlow: Flow<List<HabitEntity>> = habitDao.observeAll()
@@ -41,6 +42,8 @@ class HabitRepository(
     val disciplineLevelsFlow: Flow<List<DisciplineLevelEventEntity>> = disciplineDao.observeLevels()
     val recoveryTasksFlow: Flow<List<RecoveryTaskEntity>> = disciplineDao.observeTasks()
     val disciplineConfigFlow: Flow<DisciplineConfigEntity?> = disciplineDao.observeConfig()
+    val financeAccountsFlow: Flow<List<FinanceAccountEntity>> = financeDao.observeAccounts()
+    val financeTransactionsFlow: Flow<List<FinanceTransactionEntity>> = financeDao.observeTransactions()
 
     private fun today(): LocalDate = LocalDate.now()
 
@@ -718,7 +721,7 @@ class HabitRepository(
      * saved transition. Returns the net points actually applied.
      */
     private suspend fun setValueLocked(habit: HabitEntity, date: LocalDate, newValue: Double, existing: CompletionEntity?, now: Long): Long {
-        val value = newValue.coerceAtLeast(0.0)
+        val value = if (newValue.isFinite()) newValue.coerceAtLeast(0.0) else 0.0
         val oldValue = if (existing != null && !existing.isSkipped()) existing.value else 0.0
         if (value <= 0.0) {
             if (existing != null) completionDao.deleteOnDay(habit.id, date.toEpochDay())
@@ -961,6 +964,130 @@ class HabitRepository(
         }
     }
 
+
+    suspend fun financeAccountsOnce(): List<FinanceAccountEntity> = financeDao.listAccounts()
+    suspend fun financeTransactionsOnce(): List<FinanceTransactionEntity> = financeDao.listTransactions()
+
+    suspend fun completeFinanceSetup(openingPaiseById: Map<String, Long>) {
+        lock.withLock {
+            require(FinanceLogic.ACCOUNT_IDS.all { openingPaiseById.containsKey(it) }) { "Enter an opening balance for every account." }
+            require(FinanceLogic.ACCOUNT_IDS.all { (openingPaiseById[it] ?: -1L) >= 0L }) { "Opening balance cannot be negative." }
+            database.withTransaction {
+                require(financeDao.listAccounts().isEmpty()) { "Finance accounts are already set up." }
+                FinanceLogic.defaultAccounts(openingPaiseById).forEach { financeDao.insertAccount(it) }
+            }
+            prefs.markFinanceSetupDone()
+        }
+    }
+
+    suspend fun renameFinanceAccount(id: String, name: String) {
+        val clean = name.trim()
+        require(clean.isNotEmpty()) { "Account name cannot be empty." }
+        require(clean.length <= 40) { "Account name is too long." }
+        lock.withLock {
+            database.withTransaction {
+                val account = financeDao.accountById(id) ?: throw IllegalArgumentException("Account not found")
+                financeDao.updateAccount(account.copy(name = clean))
+            }
+        }
+    }
+
+    suspend fun updateFinanceOpeningBalance(id: String, openingPaise: Long) {
+        require(openingPaise >= 0L) { "Opening balance cannot be negative." }
+        lock.withLock {
+            database.withTransaction {
+                val account = financeDao.accountById(id) ?: throw IllegalArgumentException("Account not found")
+                financeDao.updateAccount(account.copy(openingPaise = openingPaise))
+            }
+        }
+    }
+
+    private fun validateFinanceTx(tx: FinanceTransactionEntity, accounts: List<FinanceAccountEntity>, txsWithoutEdited: List<FinanceTransactionEntity>) {
+        require(tx.amountPaise > 0L) { "Amount must be greater than zero." }
+        require(accounts.any { it.id == tx.accountId }) { "Choose a valid account." }
+        val type = runCatching { FinanceTransactionType.valueOf(tx.type) }.getOrNull() ?: throw IllegalArgumentException("Invalid transaction type")
+        if (type == FinanceTransactionType.TRANSFER) {
+            require(!tx.counterpartyAccountId.isNullOrBlank()) { "Choose a destination account." }
+            require(accounts.any { it.id == tx.counterpartyAccountId }) { "Choose a valid destination account." }
+            require(FinanceLogic.validTransfer(tx.accountId, tx.counterpartyAccountId!!, tx.amountPaise, accounts, txsWithoutEdited)) {
+                if (tx.accountId == tx.counterpartyAccountId) "Transfer to the same account is not allowed." else "Insufficient funds in the source account."
+            }
+        }
+    }
+
+    suspend fun addFinanceIncome(amountPaise: Long, accountId: String, category: String, epochDay: Long, description: String): String = lock.withLock {
+        database.withTransaction {
+            val accounts = financeDao.listAccounts()
+            val txType = FinanceTransactionType.INCOME
+            val tx = FinanceTransactionEntity(
+                id = UUID.randomUUID().toString(), type = txType.name, amountPaise = amountPaise,
+                accountId = accountId, counterpartyAccountId = null,
+                category = FinanceLogic.sanitizedCategory(txType, category), epochDay = epochDay,
+                description = description.trim(), createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis()
+            )
+            validateFinanceTx(tx, accounts, financeDao.listTransactions())
+            financeDao.insertTransaction(tx)
+            tx.id
+        }
+    }
+
+    suspend fun addFinanceExpense(amountPaise: Long, accountId: String, category: String, epochDay: Long, description: String): String = lock.withLock {
+        database.withTransaction {
+            val accounts = financeDao.listAccounts()
+            val txType = FinanceTransactionType.EXPENSE
+            val tx = FinanceTransactionEntity(
+                id = UUID.randomUUID().toString(), type = txType.name, amountPaise = amountPaise,
+                accountId = accountId, counterpartyAccountId = null,
+                category = FinanceLogic.sanitizedCategory(txType, category), epochDay = epochDay,
+                description = description.trim(), createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis()
+            )
+            validateFinanceTx(tx, accounts, financeDao.listTransactions())
+            financeDao.insertTransaction(tx)
+            tx.id
+        }
+    }
+
+    suspend fun addFinanceTransfer(fromAccountId: String, toAccountId: String, amountPaise: Long, epochDay: Long, description: String): String = lock.withLock {
+        database.withTransaction {
+            val accounts = financeDao.listAccounts()
+            val tx = FinanceTransactionEntity(
+                id = UUID.randomUUID().toString(), type = FinanceTransactionType.TRANSFER.name, amountPaise = amountPaise,
+                accountId = fromAccountId, counterpartyAccountId = toAccountId,
+                category = FinanceLogic.TRANSFER_CATEGORY, epochDay = epochDay,
+                description = description.trim(), createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis()
+            )
+            validateFinanceTx(tx, accounts, financeDao.listTransactions())
+            financeDao.insertTransaction(tx)
+            tx.id
+        }
+    }
+
+    suspend fun saveFinanceTransaction(tx: FinanceTransactionEntity) {
+        lock.withLock {
+            database.withTransaction {
+                val accounts = financeDao.listAccounts()
+                val existing = financeDao.transactionById(tx.id) ?: throw IllegalArgumentException("Transaction not found")
+                val type = runCatching { FinanceTransactionType.valueOf(tx.type) }.getOrNull() ?: throw IllegalArgumentException("Invalid transaction type")
+                val clean = tx.copy(
+                    category = FinanceLogic.sanitizedCategory(type, tx.category),
+                    counterpartyAccountId = if (type == FinanceTransactionType.TRANSFER) tx.counterpartyAccountId else null,
+                    description = tx.description.trim(),
+                    createdAt = existing.createdAt,
+                    updatedAt = System.currentTimeMillis()
+                )
+                val withoutEdited = financeDao.listTransactions().filter { it.id != tx.id }
+                validateFinanceTx(clean, accounts, withoutEdited)
+                financeDao.updateTransaction(clean)
+            }
+        }
+    }
+
+    suspend fun deleteFinanceTransaction(id: String) {
+        lock.withLock {
+            database.withTransaction { financeDao.deleteTransaction(id) }
+        }
+    }
+
     /** Reset App (Settings > Data & Reset): erase every user record under the same
      * lock as all scoring writes, then restore the fresh zero-balance settings row.
      * Preferences end seeded=true with an empty database so seed data never reappears
@@ -975,6 +1102,7 @@ class HabitRepository(
                 balanceDao.deleteAllSettings()
                 categoryDao.deleteAll()
                 noteDao.deleteAll()
+                financeDao.deleteAllTransactions(); financeDao.deleteAllAccounts()
                 disciplineDao.deleteTasks(); disciplineDao.deleteLevels(); disciplineDao.deleteFailures(); disciplineDao.deleteCycles(); disciplineDao.deleteConfig()
                 balanceDao.upsertSettings(
                     BalanceSettingsEntity(
@@ -1003,7 +1131,9 @@ class HabitRepository(
             disciplineFailures = disciplineDao.listFailures(),
             disciplineLevels = disciplineDao.listLevels(),
             recoveryTasks = disciplineDao.observeTasks().first(),
-            disciplineConfig = disciplineDao.getConfig()
+            disciplineConfig = disciplineDao.getConfig(),
+            financeAccounts = financeDao.listAccounts(),
+            financeTransactions = financeDao.listTransactions()
         )
     }
 
@@ -1020,8 +1150,17 @@ class HabitRepository(
             noteDao.deleteAll()
             disciplineDao.deleteTasks(); disciplineDao.deleteLevels(); disciplineDao.deleteFailures(); disciplineDao.deleteCycles(); disciplineDao.deleteConfig()
             categoryDao.deleteAll()
+            financeDao.deleteAllTransactions(); financeDao.deleteAllAccounts()
             balanceDao.deleteAllTransactions()
             balanceDao.deleteAllSettings()
+            snapshot.financeAccounts.filter { it.id in FinanceLogic.ACCOUNT_IDS }.distinctBy { it.id }.sortedBy { it.sortOrder }.forEach { account ->
+                financeDao.upsertAccount(account.copy(openingPaise = account.openingPaise.coerceAtLeast(0L), name = account.name.ifBlank { account.id }))
+            }
+            val validFinanceAccountIds = snapshot.financeAccounts.map { it.id }.toSet()
+            snapshot.financeTransactions.filter { tx ->
+                tx.amountPaise > 0 && tx.accountId in validFinanceAccountIds && runCatching { FinanceTransactionType.valueOf(tx.type) }.getOrNull() != null &&
+                    (tx.type != FinanceTransactionType.TRANSFER.name || (!tx.counterpartyAccountId.isNullOrBlank() && tx.counterpartyAccountId in validFinanceAccountIds && tx.counterpartyAccountId != tx.accountId))
+            }.distinctBy { it.id }.forEach { tx -> financeDao.insertTransaction(tx.copy(category = FinanceLogic.sanitizedCategory(runCatching { FinanceTransactionType.valueOf(tx.type) }.getOrDefault(FinanceTransactionType.EXPENSE), tx.category))) }
             val idMap = mutableMapOf<Long, Long>()
             val catMap = mutableMapOf<Long, Long>()
             snapshot.categories.forEachIndexed { cIndex, category ->

@@ -1,10 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root" android:orientation="vertical"
-    android:padding="12dp" android:background="#1E1E1E" android:layout_width="match_parent" android:layout_height="match_parent">
-    <TextView android:id="@+id/widget_title" android:text="@string/app_name" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-    <TextView android:id="@+id/widget_balance" android:text="Balance: 0" android:textColor="#2DD4BF" android:textSize="14sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-    <TextView android:id="@+id/widget_progress" android:text="Today: 0%" android:textColor="#FFFFFF" android:textSize="14sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-    <TextView android:id="@+id/widget_list" android:text="No habits due today" android:textColor="#CCCCCC" android:textSize="12sp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
-    <Button android:id="@+id/widget_complete" android:text="Complete next due habit" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    android:padding="12dp" android:background="@drawable/widget_card" android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:id="@+id/widget_title" android:text="Today's habits" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/widget_progress" android:text="Today: 0/0 · 0%" android:textColor="#FFFFFF" android:textSize="14sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/widget_balance" android:text="Balance: 0 points" android:textColor="#2DD4BF" android:textSize="13sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <LinearLayout android:id="@+id/slot_row_1" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp">
+        <TextView android:id="@+id/slot_1_text" android:text="" android:textColor="#E5E7EB" android:textSize="13sp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"/>
+        <TextView android:id="@+id/slot_1_done" android:text="✓" android:textColor="#FFFFFF" android:textSize="16sp" android:gravity="center" android:background="@drawable/widget_pill_ghost" android:layout_width="44dp" android:layout_height="36dp"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/slot_row_2" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp">
+        <TextView android:id="@+id/slot_2_text" android:text="" android:textColor="#E5E7EB" android:textSize="13sp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"/>
+        <TextView android:id="@+id/slot_2_done" android:text="✓" android:textColor="#FFFFFF" android:textSize="16sp" android:gravity="center" android:background="@drawable/widget_pill_ghost" android:layout_width="44dp" android:layout_height="36dp"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/slot_row_3" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp">
+        <TextView android:id="@+id/slot_3_text" android:text="" android:textColor="#E5E7EB" android:textSize="13sp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"/>
+        <TextView android:id="@+id/slot_3_done" android:text="✓" android:textColor="#FFFFFF" android:textSize="16sp" android:gravity="center" android:background="@drawable/widget_pill_ghost" android:layout_width="44dp" android:layout_height="36dp"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/slot_row_4" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp">
+        <TextView android:id="@+id/slot_4_text" android:text="" android:textColor="#E5E7EB" android:textSize="13sp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"/>
+        <TextView android:id="@+id/slot_4_done" android:text="✓" android:textColor="#FFFFFF" android:textSize="16sp" android:gravity="center" android:background="@drawable/widget_pill_ghost" android:layout_width="44dp" android:layout_height="36dp"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/slot_row_5" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp">
+        <TextView android:id="@+id/slot_5_text" android:text="" android:textColor="#E5E7EB" android:textSize="13sp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"/>
+        <TextView android:id="@+id/slot_5_done" android:text="✓" android:textColor="#FFFFFF" android:textSize="16sp" android:gravity="center" android:background="@drawable/widget_pill_ghost" android:layout_width="44dp" android:layout_height="36dp"/>
+    </LinearLayout>
+    <TextView android:id="@+id/widget_list" android:text="No habits due today" android:textColor="#B4BAC7" android:textSize="12sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:maxLines="2"/>
+    <Button android:id="@+id/widget_complete" android:text="Complete next due habit" android:textSize="13sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp"/>
 </LinearLayout>

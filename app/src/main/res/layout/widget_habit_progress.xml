@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/wp_root" android:orientation="vertical" android:padding="12dp" android:background="@drawable/widget_card" android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:id="@+id/wp_title" android:text="Habit progress" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/wp_today" android:text="Today: 0%" android:textColor="#FFFFFF" android:textSize="14sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp"/>
+    <TextView android:id="@+id/wp_week" android:text="This week: 0%" android:textColor="#E5E7EB" android:textSize="13sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/wp_streak" android:text="Best current habit streak: 0 days" android:textColor="#2DD4BF" android:textSize="13sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp"/>
+    <TextView android:id="@+id/wp_best" android:text="Best streak: 0 days" android:textColor="#B4BAC7" android:textSize="12sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+</LinearLayout>

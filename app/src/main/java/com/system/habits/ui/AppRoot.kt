@@ -32,6 +32,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +70,8 @@ import com.system.habits.data.ThemeMode
 import com.system.habits.data.CategoryEntity
 import com.system.habits.data.DayNoteEntity
 import com.system.habits.data.DisciplineConfigEntity
+import com.system.habits.data.FinanceAccountEntity
+import com.system.habits.data.FinanceTransactionEntity
 import com.system.habits.data.DisciplineProtocol
 import com.system.habits.data.DisciplineCycleEntity
 import com.system.habits.data.DisciplineFailureEntity
@@ -115,6 +118,21 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
         _pointsFeedback.value = PointsFeedback(0L, true, System.currentTimeMillis())
     }
 
+    // Every non-scoring write goes through here so a database/preference failure
+    // surfaces the same "Couldn't save" feedback instead of crashing the app
+    // with an uncaught exception in viewModelScope.
+    private fun launchGuarded(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                reportScoringFailure()
+            }
+        }
+    }
+
     val habits: StateFlow<List<HabitEntity>> = repo.habitsFlow.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
     )
@@ -144,9 +162,12 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
     val disciplineLevels: StateFlow<List<DisciplineLevelEventEntity>> = repo.disciplineLevelsFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val recoveryTasks: StateFlow<List<RecoveryTaskEntity>> = repo.recoveryTasksFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val disciplineConfig: StateFlow<DisciplineConfigEntity?> = repo.disciplineConfigFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DisciplineConfigEntity())
+    val financeAccounts: StateFlow<List<FinanceAccountEntity>> = repo.financeAccountsFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val financeTransactions: StateFlow<List<FinanceTransactionEntity>> = repo.financeTransactionsFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
         viewModelScope.launch {
+            try {
             val seedResult = repo.seedIfNeeded()
             _showOnboarding.value = repo.resolveOnboardingAfterSeed(seedResult)
             _appReady.value = true
@@ -160,6 +181,12 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
                 ReminderScheduler.schedule(app.applicationContext, habit, enabled)
             }
             WidgetUpdater.updateAllAsync(app.applicationContext)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                reportScoringFailure()
+                _appReady.value = true
+            }
         }
     }
 
@@ -208,7 +235,7 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
     }
 
     fun setArchived(id: Long, archived: Boolean) {
-        viewModelScope.launch {
+        launchGuarded {
             repo.setArchived(id, archived)
             val habit = repo.habitsFlow.first().find { it.id == id }
             if (habit != null) {
@@ -219,7 +246,7 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
     }
 
     fun setPaused(id: Long, paused: Boolean) {
-        viewModelScope.launch {
+        launchGuarded {
             repo.setPaused(id, paused)
             val habit = repo.habitsFlow.first().find { it.id == id }
             if (habit != null) {
@@ -230,42 +257,42 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
     }
 
     fun addCategory(name: String) {
-        viewModelScope.launch { repo.addCategory(name) }
+        launchGuarded { repo.addCategory(name) }
     }
 
     fun renameCategory(id: Long, name: String) {
-        viewModelScope.launch { repo.renameCategory(id, name) }
+        launchGuarded { repo.renameCategory(id, name) }
     }
 
     fun deleteCategory(id: Long) {
-        viewModelScope.launch { repo.deleteCategory(id) }
+        launchGuarded { repo.deleteCategory(id) }
     }
 
     fun saveNote(date: LocalDate, note: String) {
-        viewModelScope.launch { repo.saveNote(date.toEpochDay(), note) }
+        launchGuarded { repo.saveNote(date.toEpochDay(), note) }
     }
 
     fun setDashboardLayout(layout: DashboardLayout) {
-        viewModelScope.launch { repo.prefs.setDashboardLayout(layout) }
+        launchGuarded { repo.prefs.setDashboardLayout(layout) }
     }
 
     fun setDashboardOrder(order: String) {
-        viewModelScope.launch { repo.prefs.setDashboardOrder(order) }
+        launchGuarded { repo.prefs.setDashboardOrder(order) }
     }
 
     fun setDashboardVisibility(todayCard: Boolean, balanceCard: Boolean, progressCard: Boolean) {
-        viewModelScope.launch { repo.prefs.setDashboardVisibility(todayCard, balanceCard, progressCard) }
+        launchGuarded { repo.prefs.setDashboardVisibility(todayCard, balanceCard, progressCard) }
     }
 
     fun setGraceDays(days: Int) {
-        viewModelScope.launch {
+        launchGuarded {
             repo.prefs.setGraceDays(days)
             repo.processPendingScoring()
         }
     }
 
-    fun completeRecoveryTask(taskId: String) { viewModelScope.launch { repo.completeRecoveryTask(taskId) } }
-    fun updateDisciplineConfig(config: DisciplineConfigEntity) { viewModelScope.launch { repo.updateDisciplineConfig(config) } }
+    fun completeRecoveryTask(taskId: String) { launchGuarded { repo.completeRecoveryTask(taskId) } }
+    fun updateDisciplineConfig(config: DisciplineConfigEntity) { launchGuarded { repo.updateDisciplineConfig(config) } }
 
     private fun habitById(): Map<Long, HabitEntity> = habits.value.associateBy { it.id }
 
@@ -381,7 +408,7 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
     }
 
     fun saveHabit(draft: HabitEntity, isEdit: Boolean) {
-        viewModelScope.launch {
+        launchGuarded {
             val savedId: Long
             if (isEdit) {
                 repo.updateHabit(draft)
@@ -396,7 +423,7 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
     }
 
     fun deleteHabit(id: Long) {
-        viewModelScope.launch {
+        launchGuarded {
             repo.deleteHabit(id)
             ReminderScheduler.cancel(app.applicationContext, id)
             WidgetUpdater.updateAllAsync(app.applicationContext)
@@ -404,7 +431,7 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
     }
 
     fun moveHabit(id: Long, direction: Int) {
-        viewModelScope.launch {
+        launchGuarded {
             repo.moveHabit(id, direction)
             WidgetUpdater.updateAllAsync(app.applicationContext)
         }
@@ -463,17 +490,17 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
 
     fun markOnboardingSeen() {
         _showOnboarding.value = false
-        viewModelScope.launch { repo.prefs.markOnboardingSeen() }
+        launchGuarded { repo.prefs.markOnboardingSeen() }
     }
 
-    fun setTheme(mode: ThemeMode) { viewModelScope.launch { repo.prefs.setThemeMode(mode) } }
-    fun setAccent(color: Int) { viewModelScope.launch { repo.prefs.setAccentColor(color) } }
-    fun setDensity(density: CardDensity) { viewModelScope.launch { repo.prefs.setCardDensity(density) } }
-    fun setSorting(sorting: DefaultSorting) { viewModelScope.launch { repo.prefs.setDefaultSorting(sorting) } }
-    fun setHomeViewMode(mode: HomeViewMode) { viewModelScope.launch { repo.prefs.setHomeViewMode(mode) } }
+    fun setTheme(mode: ThemeMode) { launchGuarded { repo.prefs.setThemeMode(mode) } }
+    fun setAccent(color: Int) { launchGuarded { repo.prefs.setAccentColor(color) } }
+    fun setDensity(density: CardDensity) { launchGuarded { repo.prefs.setCardDensity(density) } }
+    fun setSorting(sorting: DefaultSorting) { launchGuarded { repo.prefs.setDefaultSorting(sorting) } }
+    fun setHomeViewMode(mode: HomeViewMode) { launchGuarded { repo.prefs.setHomeViewMode(mode) } }
 
     fun setNotifications(enabled: Boolean) {
-        viewModelScope.launch {
+        launchGuarded {
             repo.prefs.setNotificationsEnabled(enabled)
             val all = repo.habitsFlow.first()
             all.forEach { habit -> ReminderScheduler.schedule(app.applicationContext, habit, enabled) }
@@ -484,8 +511,45 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
      * dialog): cancel every habit reminder alarm first, then erase all user data
      * in the repository. The reminder implementation itself is untouched; only
      * this phone's scheduled alarms for the deleted habits are cancelled. */
+
+    suspend fun completeFinanceSetup(openings: Map<String, Long>): Result<Unit> = runCatching {
+        repo.completeFinanceSetup(openings)
+        WidgetUpdater.updateAllAsync(app.applicationContext)
+    }
+    suspend fun renameFinanceAccount(id: String, name: String): Result<Unit> = runCatching {
+        repo.renameFinanceAccount(id, name)
+        WidgetUpdater.updateAllAsync(app.applicationContext)
+    }
+    suspend fun updateFinanceOpeningBalance(id: String, openingPaise: Long): Result<Unit> = runCatching {
+        repo.updateFinanceOpeningBalance(id, openingPaise)
+        WidgetUpdater.updateAllAsync(app.applicationContext)
+    }
+    suspend fun addFinanceIncome(amountPaise: Long, accountId: String, category: String, epochDay: Long, description: String): Result<String> = runCatching {
+        repo.addFinanceIncome(amountPaise, accountId, category, epochDay, description).also { WidgetUpdater.updateAllAsync(app.applicationContext) }
+    }
+    suspend fun addFinanceExpense(amountPaise: Long, accountId: String, category: String, epochDay: Long, description: String): Result<String> = runCatching {
+        repo.addFinanceExpense(amountPaise, accountId, category, epochDay, description).also { WidgetUpdater.updateAllAsync(app.applicationContext) }
+    }
+    suspend fun addFinanceTransfer(fromAccountId: String, toAccountId: String, amountPaise: Long, epochDay: Long, description: String): Result<String> = runCatching {
+        repo.addFinanceTransfer(fromAccountId, toAccountId, amountPaise, epochDay, description).also { WidgetUpdater.updateAllAsync(app.applicationContext) }
+    }
+    suspend fun saveFinanceTransaction(tx: FinanceTransactionEntity): Result<Unit> = runCatching {
+        repo.saveFinanceTransaction(tx)
+        WidgetUpdater.updateAllAsync(app.applicationContext)
+    }
+    suspend fun deleteFinanceTransaction(id: String): Result<Unit> = runCatching {
+        repo.deleteFinanceTransaction(id)
+        WidgetUpdater.updateAllAsync(app.applicationContext)
+    }
+    fun setFinanceHideWidgetBalances(hidden: Boolean) {
+        launchGuarded {
+            repo.prefs.setFinanceHideWidgetBalances(hidden)
+            WidgetUpdater.updateAllAsync(app.applicationContext)
+        }
+    }
+
     fun resetApp() {
-        viewModelScope.launch {
+        launchGuarded {
             val habitIds = repo.habitsFlow.first().map { it.id }
             repo.resetAllUserData()
             habitIds.forEach { id -> ReminderScheduler.cancel(app.applicationContext, id) }
@@ -503,7 +567,9 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
             balanceSettings = balanceSettings.value,
             prefs = prefs.value,
             categories = categories.value,
-            notes = notes.value
+            notes = notes.value,
+            financeAccounts = financeAccounts.value,
+            financeTransactions = financeTransactions.value
         )
     )
 
@@ -513,7 +579,7 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
             if (snapshot.habits.isEmpty()) {
                 false
             } else {
-                viewModelScope.launch {
+                launchGuarded {
                     repo.replaceAll(snapshot)
                     snapshot.prefs?.let { imported -> repo.prefs.applyImportedPrefs(imported) }
                     val current = repo.prefs.current()
@@ -639,7 +705,12 @@ fun BalanceHeaderPill(balance: Long, onClick: (() -> Unit)?, compact: Boolean = 
 
 
 @Composable
-fun SystemAppRoot(vm: SystemViewModel) {
+fun SystemAppRoot(
+    vm: SystemViewModel,
+    destination: String? = null,
+    destinationAccountId: String? = null,
+    destinationNonce: Long = 0L
+) {
     val habits by vm.habits.collectAsState()
     val completions by vm.completions.collectAsState()
     val prefs by vm.prefs.collectAsState()
@@ -653,6 +724,8 @@ fun SystemAppRoot(vm: SystemViewModel) {
     val disciplineLevels by vm.disciplineLevels.collectAsState()
     val recoveryTasks by vm.recoveryTasks.collectAsState()
     val disciplineConfig by vm.disciplineConfig.collectAsState()
+    val financeAccounts by vm.financeAccounts.collectAsState()
+    val financeTransactions by vm.financeTransactions.collectAsState()
     val pointsFeedback by vm.pointsFeedback.collectAsState()
     val appReady by vm.appReady.collectAsState()
     val showOnboarding by vm.showOnboarding.collectAsState()
@@ -711,6 +784,28 @@ fun SystemAppRoot(vm: SystemViewModel) {
     var formOpen by rememberSaveable { mutableStateOf(false) }
     var formIsEdit by rememberSaveable { mutableStateOf(false) }
     var formHabitId by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Module chooser is shown after onboarding on normal launch. Widget
+    // deep links set the initial module (and tab below) directly.
+    var module by rememberSaveable {
+        mutableStateOf(
+            when {
+                destination == null -> "choose"
+                destination.startsWith("finance_") -> "finance"
+                else -> "habits"
+            }
+        )
+    }
+    LaunchedEffect(destinationNonce, destination) {
+        when (destination) {
+            "habits_today" -> { module = "habits"; tab = MainTab.DASHBOARD; detailId = null; formOpen = false }
+            "habit_progress" -> { module = "habits"; tab = MainTab.STATISTICS; detailId = null; formOpen = false }
+            "habit_balance" -> { module = "habits"; settingsStartTab = SettingsTab.BALANCE; tab = MainTab.SETTINGS; detailId = null; formOpen = false }
+            else -> if (destination != null && destination.startsWith("finance_")) module = "finance"
+        }
+    }
+    val financeTotalPaise = remember(financeAccounts, financeTransactions) {
+        com.system.habits.data.FinanceLogic.totalBalance(financeAccounts, financeTransactions)
+    }
 
     fun closeForm() {
         formOpen = false
@@ -718,12 +813,19 @@ fun SystemAppRoot(vm: SystemViewModel) {
         formHabitId = null
     }
 
-    BackHandler(enabled = formOpen || detailId != null || tab != MainTab.DASHBOARD) {
+    BackHandler(enabled = module == "habits" && (formOpen || detailId != null || tab != MainTab.DASHBOARD)) {
         when {
             formOpen -> closeForm()
             detailId != null -> detailId = null
             else -> tab = MainTab.DASHBOARD
         }
+    }
+    // At the habit dashboard root, system back returns to the module chooser
+    // so the user can switch to Finance without force-quitting. The habit
+    // header/Balance pill is unchanged; the Finance header has its own
+    // Habits button and onExitToChooser path.
+    BackHandler(enabled = module == "habits" && !formOpen && detailId == null && tab == MainTab.DASHBOARD) {
+        module = "choose"
     }
 
     SystemTheme(themeMode = prefs.themeMode, accentColor = prefs.accentColor) {
@@ -735,6 +837,25 @@ fun SystemAppRoot(vm: SystemViewModel) {
                 }
             } else if (showOnboarding) {
                 OnboardingScreen(onContinue = { vm.markOnboardingSeen() })
+            } else if (module == "choose") {
+                ModuleChooserScreen(
+                    financeSetupDone = prefs.financeSetupDone && financeAccounts.size >= 4,
+                    financeTotalPaise = financeTotalPaise,
+                    onOpenHabits = { module = "habits" },
+                    onOpenFinance = { module = "finance" }
+                )
+            } else if (module == "finance") {
+                FinanceTrackerScreen(
+                    vm = vm,
+                    accounts = financeAccounts,
+                    transactions = financeTransactions,
+                    prefs = prefs,
+                    onOpenHabits = { module = "habits" },
+                    onExitToChooser = { module = "choose" },
+                    action = destination?.takeIf { it.startsWith("finance_") },
+                    actionNonce = destinationNonce,
+                    actionAccountId = destinationAccountId
+                )
             } else {
             Scaffold(
                 containerColor = Color.Transparent

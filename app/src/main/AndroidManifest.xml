@@ -13,7 +13,8 @@
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -23,9 +24,33 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.system.habits.QUICK_COMPLETE" />
+                <action android:name="com.system.habits.QUICK_COMPLETE_HABIT" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/system_widget_info" />
         </receiver>
+        <receiver android:name=".widgets.HabitProgressWidgetProvider" android:exported="false" android:label="LevelUp habit progress">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/habit_progress_widget_info" />
+        </receiver>
+        <receiver android:name=".widgets.HabitBalanceWidgetProvider" android:exported="false" android:label="LevelUp Balance">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/habit_balance_widget_info" />
+        </receiver>
+        <receiver android:name=".widgets.FinanceTotalWidgetProvider" android:exported="false" android:label="LevelUp total money">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/finance_total_widget_info" />
+        </receiver>
+        <receiver android:name=".widgets.DailyFinanceWidgetProvider" android:exported="false" android:label="LevelUp daily finance">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/finance_daily_widget_info" />
+        </receiver>
+        <receiver android:name=".widgets.FinanceAccountWidgetProvider" android:exported="false" android:label="LevelUp account">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/finance_account_widget_info" />
+        </receiver>
+        <activity android:name=".widgets.FinanceAccountWidgetConfigureActivity" android:exported="true" android:label="Choose account widget account">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="com.system.habits.fileprovider"

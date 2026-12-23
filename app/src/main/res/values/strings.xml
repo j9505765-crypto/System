@@ -4,4 +4,9 @@
     <string name="reminder_channel_name">Habit reminders</string>
     <string name="reminder_channel_description">Reminders for your habits</string>
     <string name="widget_description">Today\'s habits, progress and Balance</string>
+    <string name="widget_progress_description">Today, this week and streaks</string>
+    <string name="widget_balance_description">LevelUp points Balance and today\'s points</string>
+    <string name="widget_finance_total_description">Total money across your four accounts</string>
+    <string name="widget_finance_daily_description">Today\'s income, expenses and net</string>
+    <string name="widget_finance_account_description">Balance and recent activity for one chosen account</string>
 </resources>

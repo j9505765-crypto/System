@@ -26,7 +26,8 @@ class LogicTest {
         mask: Int = 0,
         weeklyTarget: Int = 1,
         customInterval: Int = 1,
-        created: LocalDate = LocalDate.of(2026, 12, 1)
+        created: LocalDate = LocalDate.of(2026, 12, 1),
+        startEpochDay: Long = 0
     ) = HabitEntity(
         id = 1,
         name = "Test",
@@ -35,7 +36,8 @@ class LogicTest {
         weekdaysMask = mask,
         weeklyTarget = weeklyTarget,
         customIntervalDays = customInterval,
-        createdAt = millis(created)
+        createdAt = millis(created),
+        startEpochDay = startEpochDay
     )
 
     @Test
@@ -98,5 +100,22 @@ class LogicTest {
         assertEquals(0, stats.totalCompletions)
         assertEquals(0, stats.currentStreak)
         assertEquals(0, stats.bestStreak)
+    }
+
+    @Test
+    fun weeklyStreakIgnoresCompletionsBeforeEffectiveStart() {
+        val h = habit(
+            schedule = ScheduleType.WEEKLY, weeklyTarget = 1,
+            created = LocalDate.of(2026, 11, 30),
+            startEpochDay = LocalDate.of(2026, 12, 14).toEpochDay()
+        )
+        val beforeStart = setOf(LocalDate.of(2026, 12, 2), LocalDate.of(2026, 12, 9))
+        val streaks = computeStreaks(h, beforeStart, LocalDate.of(2026, 12, 16))
+        assertEquals(0, streaks.current)
+        assertEquals(0, streaks.best)
+        val withCurrentWeek = beforeStart + LocalDate.of(2026, 12, 15)
+        val s2 = computeStreaks(h, withCurrentWeek, LocalDate.of(2026, 12, 16))
+        assertEquals(1, s2.current)
+        assertEquals(1, s2.best)
     }
 }

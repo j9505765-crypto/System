@@ -17,11 +17,13 @@ data class FullSnapshot(
     val disciplineFailures: List<DisciplineFailureEntity> = emptyList(),
     val disciplineLevels: List<DisciplineLevelEventEntity> = emptyList(),
     val recoveryTasks: List<RecoveryTaskEntity> = emptyList(),
-    val disciplineConfig: DisciplineConfigEntity? = null
+    val disciplineConfig: DisciplineConfigEntity? = null,
+    val financeAccounts: List<FinanceAccountEntity> = emptyList(),
+    val financeTransactions: List<FinanceTransactionEntity> = emptyList()
 )
 
 object Backup {
-    const val CURRENT_VERSION = 5
+    const val CURRENT_VERSION = 6
 
     fun exportJson(snapshot: FullSnapshot): String {
         val root = JSONObject()
@@ -136,6 +138,22 @@ object Backup {
         root.put("disciplineLevels", JSONArray().also { arr -> snapshot.disciplineLevels.forEach { x -> arr.put(JSONObject().put("eventId", x.eventId).put("cycleId", x.cycleId).put("level", x.level).put("triggerCount", x.triggerCount).put("triggerThreshold", x.triggerThreshold).put("pointsDeducted", x.pointsDeducted).put("occurredAt", x.occurredAt).put("triggerFailureIds", x.triggerFailureIds).put("reversedAt", x.reversedAt)) } })
         root.put("recoveryTasks", JSONArray().also { arr -> snapshot.recoveryTasks.forEach { x -> arr.put(JSONObject().put("taskId", x.taskId).put("cycleId", x.cycleId).put("taskType", x.taskType).put("durationMinutes", x.durationMinutes).put("assignedAt", x.assignedAt).put("completedAt", x.completedAt)) } })
         snapshot.disciplineConfig?.let { x -> root.put("disciplineConfig", JSONObject().put("thresholdsCsv", x.thresholdsCsv).put("deductionsCsv", x.deductionsCsv).put("studyMin", x.studyMin).put("studyMax", x.studyMax).put("walkMin", x.walkMin).put("walkMax", x.walkMax).put("challengeTypesCsv", x.challengeTypesCsv)) }
+        val finAccArr = JSONArray()
+        snapshot.financeAccounts.forEach { a ->
+            val o = JSONObject()
+            o.put("id", a.id); o.put("name", a.name); o.put("type", a.type); o.put("openingPaise", a.openingPaise); o.put("sortOrder", a.sortOrder); o.put("createdAt", a.createdAt)
+            finAccArr.put(o)
+        }
+        root.put("financeAccounts", finAccArr)
+        val finTxArr = JSONArray()
+        snapshot.financeTransactions.forEach { t ->
+            val o = JSONObject()
+            o.put("id", t.id); o.put("type", t.type); o.put("amountPaise", t.amountPaise); o.put("accountId", t.accountId)
+            if (t.counterpartyAccountId != null) o.put("counterpartyAccountId", t.counterpartyAccountId) else o.put("counterpartyAccountId", JSONObject.NULL)
+            o.put("category", t.category); o.put("epochDay", t.epochDay); o.put("description", t.description); o.put("createdAt", t.createdAt); o.put("updatedAt", t.updatedAt)
+            finTxArr.put(o)
+        }
+        root.put("financeTransactions", finTxArr)
         snapshot.prefs?.let { p ->
             val po = JSONObject()
             po.put("themeMode", p.themeMode.name)
@@ -150,6 +168,8 @@ object Backup {
             po.put("showProgressCard", p.showProgressCard)
             po.put("graceDays", p.graceDays)
             po.put("homeViewMode", p.homeViewMode.name)
+            po.put("financeSetupDone", p.financeSetupDone)
+            po.put("financeHideWidgetBalances", p.financeHideWidgetBalances)
             // No secrets are ever exported. LevelUp is local-only: cloud-sync keys
             // from older (v3.1.0 and earlier) files are ignored on import below.
             root.put("prefs", po)
@@ -201,7 +221,7 @@ object Backup {
                     customPenaltyEvery = o.optLong("customPenaltyEvery", 1).coerceAtLeast(1),
                     scoringStartEpochDay = if (scoringStart > 0) scoringStart else todayEpoch,
                     trackType = runCatching { TrackType.valueOf(o.optString("trackType", if (typeRaw == HabitType.BAD.name) TrackType.QUIT.name else TrackType.YES_NO.name)) }.getOrDefault(TrackType.YES_NO).name,
-                    targetValue = o.optDouble("targetValue", 1.0).takeIf { it > 0 } ?: 1.0,
+                    targetValue = o.optDouble("targetValue", 1.0).takeIf { it.isFinite() && it > 0 } ?: 1.0,
                     unit = o.optString("unit", ""),
                     countRule = runCatching { CountMeasureRule.valueOf(o.optString("countRule", CountMeasureRule.TARGET_ONLY.name)) }.getOrDefault(CountMeasureRule.TARGET_ONLY).name,
                     categoryId = o.optLong("categoryId", 0),
@@ -210,7 +230,7 @@ object Backup {
                     startEpochDay = o.optLong("startEpochDay", 0),
                     endEpochDay = o.optLong("endEpochDay", 0),
                     monthlyDay = o.optInt("monthlyDay", 1).coerceIn(1, 28),
-                    plannedMinutes = nullableNonnegativeInt(o, "plannedMinutes")
+                    plannedMinutes = nullableDurationMinutes(o, "plannedMinutes")
                 )
             )
         }
@@ -224,9 +244,9 @@ object Backup {
                         habitId = o.optLong("habitId", 0),
                         epochDay = o.optLong("epochDay", 0),
                         completedAt = o.optLong("completedAt", System.currentTimeMillis()),
-                        value = o.optDouble("value", 0.0),
+                        value = o.optDouble("value", 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 },
                         status = o.optString("status", "DONE"),
-                        actualMinutes = nullableNonnegativeInt(o, "actualMinutes")
+                        actualMinutes = nullableDurationMinutes(o, "actualMinutes")
                     )
                 )
             }
@@ -245,7 +265,7 @@ object Backup {
                         occurrenceCount = o.optInt("occurrenceCount", 1).coerceAtLeast(1),
                         description = o.optString("description"),
                         penaltyPoints = o.optLong("penaltyPoints", 0),
-                        actualMinutes = nullableNonnegativeInt(o, "actualMinutes")
+                        actualMinutes = nullableDurationMinutes(o, "actualMinutes")
                     )
                 )
             }
@@ -310,7 +330,9 @@ object Backup {
                 showBalanceCard = pObj.optBoolean("showBalanceCard", true),
                 showProgressCard = pObj.optBoolean("showProgressCard", true),
                 graceDays = pObj.optInt("graceDays", 0).coerceIn(0, 30),
-                homeViewMode = runCatching { HomeViewMode.valueOf(pObj.optString("homeViewMode", "MONTH")) }.getOrDefault(HomeViewMode.MONTH)
+                homeViewMode = runCatching { HomeViewMode.valueOf(pObj.optString("homeViewMode", "MONTH")) }.getOrDefault(HomeViewMode.MONTH),
+                financeSetupDone = pObj.optBoolean("financeSetupDone", false),
+                financeHideWidgetBalances = pObj.optBoolean("financeHideWidgetBalances", false)
             )
         }
         val categories = mutableListOf<CategoryEntity>()
@@ -341,11 +363,46 @@ object Backup {
         val tasks = jsonList("recoveryTasks") { o -> RecoveryTaskEntity(o.optString("taskId"), o.optString("cycleId"), o.optString("taskType"), o.optInt("durationMinutes"), o.optLong("assignedAt"), o.optLong("completedAt")) }
         val co = root.optJSONObject("disciplineConfig")
         val dconfig = co?.let { DisciplineConfigEntity(1, it.optString("thresholdsCsv", "2,4,6,9,12"), it.optString("deductionsCsv", "10,25,50,75,100"), it.optInt("studyMin",30), it.optInt("studyMax",60), it.optInt("walkMin",20), it.optInt("walkMax",45), it.optString("challengeTypesCsv", "STUDY,WALK,WORKSPACE,PLANNING")) }
-        return FullSnapshot(habits, completions, events, transactions, settings, prefs, categories, notes, cycles, failures, levels, tasks, dconfig)
+        val financeAccounts = mutableListOf<FinanceAccountEntity>()
+        val finAccArr = root.optJSONArray("financeAccounts")
+        if (finAccArr != null) {
+            val seen = mutableSetOf<String>()
+            for (i in 0 until finAccArr.length()) {
+                val o = finAccArr.getJSONObject(i)
+                val id = o.optString("id")
+                if (id !in FinanceLogic.ACCOUNT_IDS || !seen.add(id)) continue
+                val name = o.optString("name").trim().ifEmpty { id }
+                val defaultType = when (id) { FinanceLogic.FAMPAY_ID -> FinanceAccountType.FAMPAY.name; FinanceLogic.CASH_ID -> FinanceAccountType.CASH.name; else -> FinanceAccountType.BANK.name }
+                val type = o.optString("type", defaultType)
+                financeAccounts.add(FinanceAccountEntity(id = id, name = name.take(40), type = if (runCatching { FinanceAccountType.valueOf(type) }.getOrNull() != null) type else defaultType, openingPaise = o.optLong("openingPaise", 0).coerceIn(0, 99999999999L), sortOrder = o.optInt("sortOrder", i), createdAt = o.optLong("createdAt", System.currentTimeMillis())))
+            }
+        }
+        val validIds = financeAccounts.map { it.id }.toSet()
+        val financeTransactions = mutableListOf<FinanceTransactionEntity>()
+        val finTxArr = root.optJSONArray("financeTransactions")
+        if (finTxArr != null) {
+            val seen = mutableSetOf<String>()
+            for (i in 0 until finTxArr.length()) {
+                val o = finTxArr.getJSONObject(i)
+                val id = o.optString("id").ifBlank { java.util.UUID.randomUUID().toString() }
+                if (!seen.add(id)) continue
+                val type = runCatching { FinanceTransactionType.valueOf(o.optString("type")) }.getOrNull() ?: continue
+                val accountId = o.optString("accountId")
+                if (accountId !in validIds) continue
+                val amount = o.optLong("amountPaise", 0)
+                if (amount <= 0 || amount > 99999999999L) continue
+                val counterparty: String? = if (o.isNull("counterpartyAccountId")) null else o.optString("counterpartyAccountId").ifBlank { null }
+                if (type == FinanceTransactionType.TRANSFER && (counterparty == null || counterparty !in validIds || counterparty == accountId)) continue
+                financeTransactions.add(FinanceTransactionEntity(id = id, type = type.name, amountPaise = amount, accountId = accountId, counterpartyAccountId = if (type == FinanceTransactionType.TRANSFER) counterparty else null, category = FinanceLogic.sanitizedCategory(type, o.optString("category", "Other")), epochDay = o.optLong("epochDay", todayEpoch), description = o.optString("description").take(500), createdAt = o.optLong("createdAt", System.currentTimeMillis()), updatedAt = o.optLong("updatedAt", System.currentTimeMillis())))
+            }
+        }
+        return FullSnapshot(habits, completions, events, transactions, settings, prefs, categories, notes, cycles, failures, levels, tasks, dconfig, financeAccounts, financeTransactions)
     }
 
-    private fun nullableNonnegativeInt(obj: JSONObject, key: String): Int? =
-        if (!obj.has(key) || obj.isNull(key)) null else obj.optInt(key, -1).takeIf { it >= 0 }
+    // Known durations are 1..1440 minutes everywhere in the UI/webapp; anything
+    // else (0, negative, over a day) on import means unrecorded, never a real 0.
+    private fun nullableDurationMinutes(obj: JSONObject, key: String): Int? =
+        if (!obj.has(key) || obj.isNull(key)) null else obj.optInt(key, -1).takeIf { it in 1..1440 }
 
     private fun eventArrItem(arr: JSONArray, index: Int): JSONObject = arr.getJSONObject(index)
 }
