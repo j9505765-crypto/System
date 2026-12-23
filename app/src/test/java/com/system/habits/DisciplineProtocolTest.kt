@@ -76,7 +76,7 @@ class DisciplineProtocolTest {
     @Test fun weeklyScoreReducesTargetForSkippedOccurrences() {
         val sunday = LocalDate.of(2026, 12, 27)
         val monday = sunday.minusDays(6)
-        val habit = HabitEntity(id = 9, name = "Weekly", color = 0, scheduleType = ScheduleType.WEEKLY.name, weeklyTarget = 2, scoringStartEpochDay = monday.toEpochDay())
+        val habit = HabitEntity(id = 9, name = "Weekly", color = 0, scheduleType = ScheduleType.WEEKLY.name, weeklyTarget = 2, createdAt = monday.minusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli(), scoringStartEpochDay = monday.toEpochDay())
         val rows = listOf(
             CompletionEntity(habitId = 9, epochDay = sunday.toEpochDay(), status = "SKIPPED"),
             CompletionEntity(habitId = 9, epochDay = monday.toEpochDay(), status = "DONE")
@@ -90,7 +90,7 @@ class DisciplineProtocolTest {
     @Test fun weeklyScoreUsesCurrentMondayWeekNotRollingWindow() {
         val today = LocalDate.of(2026,12,22)
         val monday = today.minusDays(1)
-        val habit = HabitEntity(id = 8, name = "Weekly", color = 0, scheduleType = ScheduleType.WEEKLY.name, weeklyTarget = 2, scoringStartEpochDay = monday.toEpochDay())
+        val habit = HabitEntity(id = 8, name = "Weekly", color = 0, scheduleType = ScheduleType.WEEKLY.name, weeklyTarget = 2, createdAt = monday.minusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli(), scoringStartEpochDay = monday.toEpochDay())
         val rows = listOf(CompletionEntity(habitId = 8, epochDay = monday.toEpochDay(), status = "DONE"))
         val score = DisciplineProtocol.performanceScoreRange(listOf(habit), rows, monday, today)
         assertEquals(2, score.eligible)

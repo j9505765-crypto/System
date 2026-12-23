@@ -1,6 +1,5 @@
 package com.system.habits.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -13,195 +12,283 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.system.habits.data.BalanceTransactionEntity
+import com.system.habits.data.CategoryEntity
+import com.system.habits.data.CompletionEntity
+import com.system.habits.data.DisciplineCycleEntity
+import com.system.habits.data.DisciplineFailureEntity
+import com.system.habits.data.DisciplineLevelEventEntity
 import com.system.habits.data.HabitEntity
+import com.system.habits.data.HabitEventEntity
+import com.system.habits.data.RecoveryTaskEntity
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-enum class StatsPeriod(val label: String) { WEEK("This week"), MONTH("This month"), YEAR("This year"), ALL("All time") }
+internal fun statsDateFromPicker(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatisticsScreen(
-    habits: List<HabitEntity>,
-    completionsByHabit: Map<Long, Set<LocalDate>>,
-    accentColor: Int,
-    onOpen: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-    balance: Long = 0,
-    totalEarned: Long = 0,
-    totalDeducted: Long = 0,
-    onOpenBalance: () -> Unit = {},
-    valuesByHabitDay: Map<Pair<Long, LocalDate>, Double> = emptyMap(),
-    skippedByHabit: Map<Long, Set<LocalDate>> = emptyMap()
+    habits: List<HabitEntity>, completions: List<CompletionEntity>, events: List<HabitEventEntity>,
+    transactions: List<BalanceTransactionEntity>, categories: List<CategoryEntity>,
+    cycles: List<DisciplineCycleEntity>, failures: List<DisciplineFailureEntity>, levels: List<DisciplineLevelEventEntity>, recoveryTasks: List<RecoveryTaskEntity>,
+    accentColor: Int, onOpenHabit: (Long) -> Unit, onOpenBalance: () -> Unit,
+    onSetActualMinutes: (Long, LocalDate, Int?) -> Unit, modifier: Modifier = Modifier
 ) {
-    val today = remember { LocalDate.now() }
-    var period by remember { mutableStateOf(StatsPeriod.MONTH) }
-    val active = habits.filter { !it.archived }
-    val overall = remember(habits, completionsByHabit, today) { overallStats(active, completionsByHabit, today) }
-    val (pFrom, pTo) = when (period) {
-        StatsPeriod.WEEK -> weekRange(today)
-        StatsPeriod.MONTH -> monthRange(today)
-        StatsPeriod.YEAR -> today.withDayOfYear(1) to today
-        StatsPeriod.ALL -> (active.minOfOrNull { effectiveStart(it) } ?: today) to today
+    val today = LocalDate.now()
+    var selectedEpoch by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
+    val selected = LocalDate.ofEpochDay(selectedEpoch)
+    var period by rememberSaveable { mutableStateOf(StatisticsAnalytics.Period.WEEK) }
+    var showCalendar by remember { mutableStateOf(false) }
+    val result = remember(habits, completions, events, transactions, categories, cycles, failures, levels, recoveryTasks, selectedEpoch, period) {
+        StatisticsAnalytics.calculate(habits, completions, events, transactions, categories, cycles, failures, levels, recoveryTasks, selected, period)
     }
-    fun pctFor(habit: HabitEntity): Int {
-        val days = scheduledDays(habit, maxOf(pFrom, effectiveStart(habit)), pTo, (skippedByHabit[habit.id] ?: emptySet()).map { it.toEpochDay() }.toSet())
-        if (days.isEmpty()) return 0
-        val done = days.count { (completionsByHabit[habit.id] ?: emptySet()).contains(it) }
-        return ((done * 100.0) / days.size).toInt()
+    val actualInputs = remember(selectedEpoch, completions) { mutableStateMapOf<Long, String>().apply {
+        completions.filter { it.epochDay == selectedEpoch && it.status == "DONE" }.forEach { put(it.habitId, it.actualMinutes?.toString() ?: "") }
+    } }
+    val zone = ZoneOffset.UTC
+    val dateLabel = selected.format(DateTimeFormatter.ofPattern("EEEE, d MMM yyyy", Locale.getDefault()))
+    val periodPoints = remember(transactions, selectedEpoch, period) {
+        val from = result.period.from.toEpochDay(); val to = result.period.to.toEpochDay()
+        transactions.filter { it.epochDay in from..to }.sumOf { it.points }
     }
-    val ranked = active.map { it to pctFor(it) }.sortedByDescending { it.second }
-    val best = ranked.firstOrNull()
-    val mostMissed = ranked.minByOrNull { it.second }
+    val allBalance = remember(transactions) { transactions.sumOf { it.points } }
 
-    Column(modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Statistics", style = MaterialTheme.typography.headlineSmall)
-        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatsPeriod.entries.forEach { p -> FilterChip(selected = period == p, onClick = { period = p }, label = { Text(p.label) }) }
+    Column(modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Statistics", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Text("Your activity, analyzed from saved records", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), shape = MaterialTheme.shapes.large) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { selectedEpoch-- }, modifier = Modifier.weight(0.75f)) { Text("‹ Previous") }
+                    Column(Modifier.weight(1.6f).clickable { showCalendar = true }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(dateLabel, fontWeight = FontWeight.Medium)
+                        Text("Tap to choose date", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    OutlinedButton(onClick = { selectedEpoch = minOf(today.toEpochDay(), selectedEpoch + 1) }, modifier = Modifier.weight(0.75f), enabled = selected < today) { Text("Next ›") }
+                }
+                OutlinedButton(onClick = { selectedEpoch = today.toEpochDay() }, modifier = Modifier.fillMaxWidth(), enabled = selected != today) { Text("Today") }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatisticsAnalytics.Period.entries.forEach { p -> FilterChip(selected = period == p, onClick = { period = p }, label = { Text(p.label) }) }
+                }
+            }
         }
-        if (active.isEmpty()) {
-            EmptyState(glyph = "\u2197", title = "No statistics yet", message = "Complete some scheduled days and your consistency, streaks and per-habit progress will show up here.", actionLabel = null, onAction = null)
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatBigCard("Completion rate", "${overall.completionPercent}%", Modifier.weight(1f))
-                StatBigCard("Total completions", overall.totalCompletions.toString(), Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatBigCard("Current streak", overall.currentStreak.toString(), Modifier.weight(1f))
-                StatBigCard("Best streak", overall.bestStreak.toString(), Modifier.weight(1f))
-            }
-            Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface), modifier = Modifier.fillMaxWidth().clickable { onOpenBalance() }) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Balance", style = MaterialTheme.typography.titleSmall)
-                    Text(BalanceLogic.formatSigned(balance) + " points", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = if (balance < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                    Text("Earned ${BalanceLogic.formatPoints(totalEarned)} · Deducted ${BalanceLogic.formatPoints(totalDeducted)} · Tap for full history", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface)) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Consistency", style = MaterialTheme.typography.titleSmall)
-                    ConsistencyRow("Last 7 days", overall.last7Percent, accentColor)
-                    ConsistencyRow("Last 30 days", overall.last30Percent, accentColor)
-                    ConsistencyRow("${period.label} (${pFrom} to $pTo)", ranked.map { it.second }.averageOrNullInt(), accentColor)
-                    if (best != null) Text("Best in ${period.label.lowercase()}: ${best.first.name} (${best.second}%)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (mostMissed != null && active.size > 1) Text("Most missed in ${period.label.lowercase()}: ${mostMissed.first.name} (${mostMissed.second}%)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface)) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Last 14 days", style = MaterialTheme.typography.titleSmall)
-                    Text("Share of scheduled habits completed each day", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val days = (13 downTo 0).map { today.minusDays(it.toLong()) }
-                    Row(modifier = Modifier.fillMaxWidth().height(104.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        days.forEach { day ->
-                            val pct = dayPercent(active, completionsByHabit, day)
-                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
-                                Box(modifier = Modifier.fillMaxWidth().height((10 + pct * 0.7).dp).clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)).background(if (pct > 0) Color(accentColor) else MaterialTheme.colorScheme.surfaceVariant))
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(day.dayOfMonth.toString(), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            }
-            Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface)) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Completion heatmap (last 12 weeks)", style = MaterialTheme.typography.titleSmall)
-                    Text("Darker = more habits completed that day. Skipped days don't count as missed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        val start = today.minusWeeks(12).minusDays((today.dayOfWeek.value - 1).toLong())
-                        for (w in 0 until 12) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                for (d in 0 until 7) {
-                                    val date = start.plusDays((w * 7 + d).toLong())
-                                    if (date.isAfter(today)) { Box(modifier = Modifier.weight(1f).height(12.dp)); continue }
-                                    val pct = dayPercent(active, completionsByHabit, date)
-                                    val bg = when { pct == 0 -> MaterialTheme.colorScheme.surfaceVariant; pct < 50 -> Color(accentColor).copy(alpha = 0.35f); pct < 100 -> Color(accentColor).copy(alpha = 0.65f); else -> Color(accentColor) }
-                                    Box(modifier = Modifier.weight(1f).height(12.dp).clip(RoundedCornerShape(2.dp)).background(bg))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            SectionHeader("Per-habit performance · ${period.label}")
-            ranked.forEach { (habit, pct) ->
-                val completed = completionsByHabit[habit.id] ?: emptySet()
-                val streaks = computeStreaks(habit, completed, today, (skippedByHabit[habit.id] ?: emptySet()).map { it.toEpochDay() }.toSet())
-                val valueTotal = valuesByHabitDay.entries.filter { it.key.first == habit.id }.sumOf { it.value }
-                Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.medium, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface), modifier = Modifier.fillMaxWidth().clickable { onOpen(habit.id) }) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            HabitIconTile(habit.icon, habit.color, size = 38.dp)
-                            Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
-                                Text(habit.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("Streak ${streaks.current} · Best ${streaks.best} · ${completed.size} total" + if (habit.isQuantified()) " · ${formatValue(valueTotal)} ${habit.unit} all time" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(trackSummary(habit), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Text("$pct%", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        }
-                        Box(modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant)) {
-                            if (pct > 0) Box(modifier = Modifier.fillMaxWidth(pct / 100f).height(8.dp).clip(RoundedCornerShape(50)).background(Color(habit.color)))
-                        }
-                        if (habit.isQuantified()) {
-                            // Last 7 days values mini chart
-                            val last7 = (6 downTo 0).map { today.minusDays(it.toLong()) }
-                            Row(modifier = Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                last7.forEach { day ->
-                                    val v = valuesByHabitDay[habit.id to day] ?: 0.0
-                                    val frac = progressFraction(habit, v)
-                                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
-                                        Box(modifier = Modifier.fillMaxWidth().height((4 + frac * 34f).dp).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(Color(habit.color).copy(alpha = if (frac > 0f) 1f else 0.3f)))
-                                    }
-                                }
-                            }
-                            Text("Last 7 days vs target ${formatValue(habit.targetValue)} ${habit.unit}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        SectionCard("Daily overview", "${result.daily.completionPercent?.let { "$it% complete" } ?: "No eligible tasks"} · ${result.daily.completed}/${result.daily.eligible} scheduled · ${result.daily.missed} missed") {
+            MetricLine("Focus time recorded", result.daily.completedMinutes?.let(StatisticsAnalytics::formatDuration) ?: "Unrecorded")
+            MetricLine("Recorded planned duration", result.daily.plannedMinutes?.let(StatisticsAnalytics::formatDuration) ?: "Unrecorded")
+            MetricLine("Scheduled durations unrecorded", result.daily.unrecordedPlanned.toString())
+            MetricLine("Remaining scheduled duration", result.daily.remainingScheduledMinutes?.let(StatisticsAnalytics::formatDuration) ?: "Unrecorded")
+            MetricLine("Free time", "Unavailable · no configured time window")
+            if (result.daily.unrecordedCompleted > 0) Text("${result.daily.unrecordedCompleted} completed task(s) have no duration recorded; they are excluded from focus totals.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        SectionCard("${period.label} performance", "${result.period.from} – ${result.period.to}") {
+            MetricLine("Completion", result.period.completionPercent?.let { "$it%" } ?: "Not enough scheduled data")
+            MetricLine("Completed / eligible", "${result.period.completed} / ${result.period.eligible}")
+            MetricLine("Vs comparable previous period", result.period.completionPointChange?.let { change -> "${if (change >= 0) "+" else ""}$change percentage points" } ?: "Not enough data")
+            val dailyChange = if (result.daily.completionPercent != null && result.previousDay.completionPercent != null) result.daily.completionPercent - result.previousDay.completionPercent else null
+            MetricLine("Selected day vs previous day", dailyChange?.let { "${result.daily.completionPercent}% vs ${result.previousDay.completionPercent}% · ${if (it >= 0) "+" else ""}$it percentage points" } ?: "Not enough data")
+            MetricLine("Average daily completion", result.period.averageDailyCompletionPercent?.let { "$it%" } ?: "No eligible days")
+            MetricLine("Best / lowest completion day", "${result.period.bestCompletionDay?.let { "${it.first} · ${it.second}%" } ?: "—"} / ${result.period.lowestCompletionDay?.let { "${it.first} · ${it.second}%" } ?: "—"}")
+            MetricLine("Focus time", result.period.completedMinutes?.let(StatisticsAnalytics::formatDuration) ?: "Unrecorded")
+            MetricLine("Average focus per recorded day", result.averageDailyFocusMinutes?.let(StatisticsAnalytics::formatDuration) ?: "No recorded durations")
+            MetricLine("Best / lowest focus day", "${result.bestFocusDay?.let { "${it.first} · ${StatisticsAnalytics.formatDuration(it.second)}" } ?: "—"} / ${result.lowestFocusDay?.let { "${it.first} · ${StatisticsAnalytics.formatDuration(it.second)}" } ?: "—"}")
+            MetricLine("Recorded planned time", result.period.plannedMinutes?.let(StatisticsAnalytics::formatDuration) ?: "Unrecorded")
+            MetricLine("Unrecorded planned / actual durations", "${result.period.unrecordedPlanned} / ${result.period.unrecordedCompleted}")
+            MetricLine("Focus vs previous comparable period", result.period.focusChangeMinutes?.let { delta -> "${if (delta >= 0) "+" else "−"}${StatisticsAnalytics.formatDuration(kotlin.math.abs(delta))}" } ?: "Not enough recorded durations")
+            if (result.weekDays.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text("Daily completion", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+                    result.weekDays.forEach { day ->
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                            Text(day.completionPercent?.let { "$it%" } ?: "—", style = MaterialTheme.typography.labelSmall)
+                            Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height((4 + (day.completionPercent ?: 0) * .55f).dp).background(Color(accentColor).copy(alpha = if (day.completionPercent == null) .18f else 1f), RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)))
+                            Text(day.date.dayOfWeek.name.take(1), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             }
         }
-        Spacer(modifier = Modifier.height(20.dp))
+
+        SectionCard(if (period == StatisticsAnalytics.Period.YEAR) "Monthly trend" else if (period == StatisticsAnalytics.Period.MONTH) "Daily trend" else "Daily hours", "Completion and recorded focus compared with planned duration") {
+            val maxMinutes = result.trend.maxOfOrNull { maxOf(it.plannedMinutes ?: 0, it.completedMinutes ?: 0) }?.coerceAtLeast(1) ?: 1
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).height(126.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                result.trend.forEach { point ->
+                    Column(Modifier.width(if (period == StatisticsAnalytics.Period.MONTH) 38.dp else 44.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                        Text(point.completionPercent?.let { "$it%" } ?: "—", style = MaterialTheme.typography.labelSmall)
+                        Row(Modifier.fillMaxWidth().height(84.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
+                            Box(Modifier.width(9.dp).height(((point.completedMinutes ?: 0) * 56f / maxMinutes).coerceAtLeast(if (point.completedMinutes == null) 0f else 2f).dp).background(Color(accentColor), RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
+                            Box(Modifier.width(9.dp).height(((point.plannedMinutes ?: 0) * 56f / maxMinutes).coerceAtLeast(if (point.plannedMinutes == null) 0f else 2f).dp).background(MaterialTheme.colorScheme.tertiary.copy(alpha = .75f), RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
+                        }
+                        Text(point.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(point.completedMinutes?.let(StatisticsAnalytics::formatDuration) ?: "—", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+            Text("Actual minutes (accent) · planned minutes (tertiary). Durations are exact; missing values are not treated as zero.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        SectionCard("Focus time", "Only saved actual minutes count as completed focus") {
+            MetricLine("Completed focus · selected period", result.period.completedMinutes?.let(StatisticsAnalytics::formatDuration) ?: "No actual durations recorded")
+            MetricLine("Total recorded focus · all time", result.allTimeCompletedMinutes?.let(StatisticsAnalytics::formatDuration) ?: "No actual durations recorded")
+            MetricLine("Scheduled planned time", result.period.plannedMinutes?.let(StatisticsAnalytics::formatDuration) ?: "No planned durations recorded")
+            val tracked = completions.count { it.status == "DONE" && it.actualMinutes != null }
+            val untracked = completions.count { it.status == "DONE" && it.actualMinutes == null }
+            MetricLine("Recorded / unrecorded completions", "$tracked / $untracked (all time)")
+            Text("To record a completed task's time, enter minutes below for the selected date. Unknown durations stay blank—not zero.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val selectedDone = completions.filter { it.epochDay == selectedEpoch && it.status == "DONE" }.distinctBy { it.habitId }
+            if (selectedDone.isEmpty()) Text("No completed tasks recorded on this date.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            selectedDone.forEach { row ->
+                val habit = habits.firstOrNull { it.id == row.habitId }
+                if (habit != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text(habit.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                                Text("Planned: ${habit.plannedMinutes?.let(StatisticsAnalytics::formatDuration) ?: "unrecorded"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            OutlinedTextField(value = actualInputs[habit.id] ?: "", onValueChange = { v -> actualInputs[habit.id] = v.filter(Char::isDigit).take(4) }, label = { Text("Minutes") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(110.dp))
+                            TextButton(onClick = {
+                                val raw = actualInputs[habit.id].orEmpty()
+                                val minutes = raw.toIntOrNull()
+                                if (raw.isBlank()) onSetActualMinutes(habit.id, selected, null)
+                                else if (minutes != null && minutes in 1..1440) onSetActualMinutes(habit.id, selected, minutes)
+                            }) { Text("Save") }
+                        }
+                        if (!actualInputs[habit.id].isNullOrBlank() && (actualInputs[habit.id]?.toIntOrNull()?.let { it !in 1..1440 } != false)) Text("Enter 1–1440 minutes, or clear the field for unknown.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+
+        SectionCard("Categories", "Distribution from scheduled habits and logged durations") {
+            if (result.categories.isEmpty()) Text("No category activity yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            result.categories.forEach { c ->
+                Text(c.name, style = MaterialTheme.typography.titleSmall)
+                MetricLine("Planned / completed time", "${c.plannedMinutes?.let(StatisticsAnalytics::formatDuration) ?: "Unrecorded"} / ${c.completedMinutes?.let(StatisticsAnalytics::formatDuration) ?: "Unrecorded"}")
+                MetricLine("Planned / actual time share", "${c.plannedTimeSharePercent?.let { "$it%" } ?: "Not enough planned data"} / ${c.actualTimeSharePercent?.let { "$it%" } ?: "Not enough duration data"}")
+                MetricLine("Unrecorded planned / completed durations", "${c.unrecordedPlannedTasks} / ${c.unrecordedCompletedTasks}")
+                MetricLine("Trend vs comparable period", c.trendPointChange?.let { "${if (it >= 0) "+" else ""}$it percentage points" } ?: "Not enough data")
+                MetricLine("Completion · completed tasks", "${c.completionPercent?.let { "$it%" } ?: "No eligible tasks"} · ${c.completedTasks}/${c.eligibleTasks}")
+            }
+        }
+
+        SectionCard("Activities", "Ranked by recorded actual time, then planned time") {
+            if (result.tasks.isEmpty()) Text("No activities available.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            result.tasks.take(12).forEach { t ->
+                Column(Modifier.fillMaxWidth().clickable { onOpenHabit(t.id) }.padding(vertical = 4.dp)) {
+                    Text(t.name, style = MaterialTheme.typography.titleSmall)
+                    MetricLine("Planned / actual", "${t.plannedMinutes?.let(StatisticsAnalytics::formatDuration) ?: "Unrecorded"} / ${t.actualMinutes?.let(StatisticsAnalytics::formatDuration) ?: "Unrecorded"}")
+                    MetricLine("Average recorded time", t.averageActualMinutes?.let(StatisticsAnalytics::formatDuration) ?: "Unrecorded")
+                    MetricLine("Unrecorded planned / actual", "${t.unrecordedPlannedScheduled} / ${t.unrecordedActualCompletions}")
+                    Text("${t.completionPercent?.let { "$it% completion" } ?: "No eligible schedule"} · ${t.completed}/${t.eligible} completed", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Trend vs prior comparable period: ${t.trendPointChange?.let { "${if (it >= 0) "+" else ""}$it percentage points" } ?: "insufficient data"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        SectionCard("Bad habits", "Recorded occurrences only · no assumed events") {
+            MetricLine("Occurrences", "${result.badHabitOccurrences} this period · ${result.badHabitOccurrences7} this week · ${result.badHabitOccurrencesMonth} this month")
+            result.badHabits.forEach { b ->
+                Text("${b.name} · ${b.occurrences} recorded", style = MaterialTheme.typography.titleSmall)
+                MetricLine("Prior comparable period occurrences / change", "${b.previousOccurrences} / ${b.trend?.let { if (it >= 0) "+$it" else it.toString() } ?: "Not enough history"}")
+                MetricLine("Recorded point loss", BalanceLogic.formatPoints(b.pointLoss))
+                MetricLine("Avoidance on eligible schedule", b.avoidancePercent?.let { "$it%" } ?: "Not enough scheduled data")
+            }
+        }
+
+        SectionCard("Discipline & recovery", "Read from the existing discipline records") {
+            MetricLine("Current level", result.discipline.currentLevel.takeIf { it > 0 }?.toString() ?: "No level activated")
+            MetricLine("Seven-day schedule consistency", result.discipline.performanceScore?.let { "$it%" } ?: "Not enough eligible data")
+            MetricLine("Vs previous seven days", result.discipline.previousPerformanceScore?.let { before -> result.discipline.performanceScore?.let { now -> "${if (now-before >= 0) "+" else ""}${now-before} percentage points" } } ?: "Not enough eligible data")
+            MetricLine("Rolling seven-day failures", result.discipline.rollingFailures.toString())
+            MetricLine("Punishment levels / points", "${result.discipline.activatedLevels} / ${BalanceLogic.formatPoints(result.discipline.punishmentPoints)}")
+            MetricLine("Recovery challenges", "${result.discipline.completedRecovery}/${result.discipline.totalRecovery} completed")
+            Text("No stored discipline-score history is available; only the protocol's current saved records are shown.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        SectionCard("Balance & points", "Transaction ledger · current balance ${BalanceLogic.formatSigned(allBalance)} points") {
+            MetricLine("This period net", BalanceLogic.formatSigned(periodPoints))
+            MetricLine("This period earned / lost", "${BalanceLogic.formatPoints(result.points.earned)} / ${BalanceLogic.formatPoints(result.points.lost)}")
+            MetricLine("All-time earned / lost / net", "${BalanceLogic.formatPoints(result.points.allTimeEarned)} / ${BalanceLogic.formatPoints(result.points.allTimeLost)} / ${BalanceLogic.formatSigned(result.points.allTimeNet)}")
+            MetricLine("Punishment deductions · this period", BalanceLogic.formatPoints(result.points.punishmentLoss))
+            result.points.topEarners.forEach { (name, points) -> MetricLine("Earned · $name", BalanceLogic.formatPoints(points)) }
+            result.points.topLosses.forEach { (name, points) -> MetricLine("Lost · $name", BalanceLogic.formatPoints(points)) }
+            result.points.byDay.toList().sortedByDescending { it.first }.take(7).sortedBy { it.first }.forEach { (day, change) -> MetricLine("${day.dayOfWeek.name.take(3)} ${day.dayOfMonth}", BalanceLogic.formatSigned(change)) }
+            Text("All values are summed from saved transactions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = onOpenBalance) { Text("Open Balance ledger") }
+        }
+
+        SectionCard("Evidence-based insights", "Generated locally from available records") {
+            result.insights.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
+            if (!result.freeTimeAvailable) Text("Free-time and productivity-window metrics are unavailable because no configured time window is stored.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+
+    if (showCalendar) {
+        val picker = rememberDatePickerState(initialSelectedDateMillis = selected.atStartOfDay(zone).toInstant().toEpochMilli())
+        DatePickerDialog(onDismissRequest = { showCalendar = false }, confirmButton = {
+            TextButton(onClick = { picker.selectedDateMillis?.let { selectedEpoch = minOf(today.toEpochDay(), statsDateFromPicker(it).toEpochDay()) }; showCalendar = false }) { Text("Select") }
+        }, dismissButton = { TextButton(onClick = { showCalendar = false }) { Text("Cancel") } }) { DatePicker(state = picker) }
     }
 }
 
-private fun List<Int>.averageOrNullInt(): Int = if (isEmpty()) 0 else (sum() / size)
-
 @Composable
-private fun StatBigCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)), shape = MaterialTheme.shapes.medium, modifier = modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface)) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+private fun SectionCard(title: String, subtitle: String, content: @Composable () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.large) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            content()
         }
     }
 }
 
 @Composable
-private fun ConsistencyRow(label: String, percent: Int, accentColor: Int) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row { Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis); Text("$percent%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
-        Box(modifier = Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant)) {
-            if (percent > 0) Box(modifier = Modifier.fillMaxWidth((percent / 100f).coerceIn(0f, 1f)).height(9.dp).clip(RoundedCornerShape(50)).background(Color(accentColor)))
-        }
+private fun MetricLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
     }
 }

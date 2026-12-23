@@ -175,6 +175,14 @@ class SystemViewModel(private val app: SystemApplication) : ViewModel() {
         }
     }
 
+    fun setActualMinutes(habitId: Long, date: LocalDate, minutes: Int?) {
+        viewModelScope.launch {
+            try {
+                if (!repo.setActualMinutes(habitId, date, minutes)) reportScoringFailure()
+            } catch (e: Exception) { reportScoringFailure() }
+        }
+    }
+
     fun setValue(habitId: Long, date: LocalDate, value: Double) {
         viewModelScope.launch {
             try {
@@ -898,17 +906,20 @@ fun SystemAppRoot(vm: SystemViewModel) {
                                 onBack = { tab = MainTab.DASHBOARD }
                             )
                             MainTab.BALANCE -> { /* v3.5.2: no standalone Balance; LaunchedEffect redirects to Settings > Balance */ }
-                            MainTab.STATISTICS -> ProgressGraphScreen(
+                            MainTab.STATISTICS -> StatisticsScreen(
                                 habits = habits,
-                                completionsByHabit = completionsByHabit,
-                                skippedByHabit = skippedByHabit,
-                                onBack = { tab = MainTab.DASHBOARD },
-                                onOpenHabit = { detailId = it },
-                                balance = balance,
-                                onBalanceClick = { settingsStartTab = SettingsTab.BALANCE; tab = MainTab.SETTINGS },
+                                completions = completions,
                                 events = events,
                                 transactions = transactions,
-                                categories = categories
+                                categories = categories,
+                                cycles = disciplineCycles,
+                                failures = disciplineFailures,
+                                levels = disciplineLevels,
+                                recoveryTasks = recoveryTasks,
+                                accentColor = prefs.accentColor,
+                                onOpenHabit = { detailId = it },
+                                onOpenBalance = { settingsStartTab = SettingsTab.BALANCE; tab = MainTab.SETTINGS },
+                                onSetActualMinutes = { id, date, minutes -> vm.setActualMinutes(id, date, minutes) }
                             )
                             MainTab.SETTINGS -> SettingsScreen(
                                 prefs = prefs,

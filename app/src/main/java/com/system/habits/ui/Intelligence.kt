@@ -6,6 +6,7 @@ import com.system.habits.data.HabitEntity
 import com.system.habits.data.ScheduleType
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -151,7 +152,8 @@ object IntelligenceEngine {
         done: Set<LocalDate>, skippedEpoch: Set<Long>, occByDay: Map<LocalDate, Int>
     ): RateWindow {
         if (habit.paused || habit.archived) return RateWindow(0, 0)
-        val end = minOf(to, today)
+        val endByHabit = if (habit.endEpochDay > 0) LocalDate.ofEpochDay(habit.endEpochDay) else to
+        val end = minOf(to, today, endByHabit)
         val startEff = maxOf(from, effectiveStart(habit))
         if (end.isBefore(startEff)) return RateWindow(0, 0)
         if (habit.schedule() == ScheduleType.WEEKLY) {
@@ -160,20 +162,30 @@ object IntelligenceEngine {
             var ws = weekRange(startEff).first
             val lastWs = weekRange(end).first
             while (!ws.isAfter(lastWs)) {
-                val we = ws.plusDays(6)
-                denom += target
-                if (habit.isGood()) {
-                    var cnt = 0
-                    var d = maxOf(ws, startEff)
-                    val wEnd = minOf(we, end)
-                    while (!d.isAfter(wEnd)) { if (done.contains(d)) cnt++; d = d.plusDays(1) }
-                    success += minOf(cnt, target)
-                } else {
-                    var occurred = false
-                    var d = maxOf(ws, startEff)
-                    val wEnd = minOf(we, end)
-                    while (!d.isAfter(wEnd)) { if ((occByDay[d] ?: 0) > 0) occurred = true; d = d.plusDays(1) }
-                    if (!occurred) success += target
+                val activeStart = maxOf(ws, startEff)
+                val activeEnd = minOf(ws.plusDays(6), end)
+                val skipped = skippedEpoch.count { it in activeStart.toEpochDay()..activeEnd.toEpochDay() }
+                val hasEligibleDay = skipped < ChronoUnit.DAYS.between(activeStart, activeEnd).toInt() + 1
+                val weeklySlots = if (hasEligibleDay) (target - skipped).coerceAtLeast(0) else 0
+                denom += weeklySlots
+                if (weeklySlots > 0) {
+                    if (habit.isGood()) {
+                        var cnt = 0
+                        var d = activeStart
+                        while (!d.isAfter(activeEnd)) {
+                            if (d.toEpochDay() !in skippedEpoch && done.contains(d)) cnt++
+                            d = d.plusDays(1)
+                        }
+                        success += minOf(cnt, weeklySlots)
+                    } else {
+                        var occurred = false
+                        var d = activeStart
+                        while (!d.isAfter(activeEnd)) {
+                            if (d.toEpochDay() !in skippedEpoch && (occByDay[d] ?: 0) > 0) occurred = true
+                            d = d.plusDays(1)
+                        }
+                        if (!occurred) success += weeklySlots
+                    }
                 }
                 ws = ws.plusWeeks(1)
             }

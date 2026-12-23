@@ -210,6 +210,7 @@ function fmtDayShort(ed){const x=fromEpoch(ed);return MON3[x.m-1]+" "+x.d;}
 function fmtDayLong(ed){const x=fromEpoch(ed);return DOW3[x.dow]+", "+x.d+" "+MONTHS[x.m-1]+" "+x.y;}
 function fmtMonth(ed){const x=fromEpoch(ed);return MONTHS[x.m-1]+" "+x.y;}
 function fmtTimeOfDay(mins){let h=Math.floor(mins/60)%24,m=mins%60;const ap=h>=12?"PM":"AM";let hh=h%12;if(hh===0)hh=12;return hh+":"+(m<10?"0":"")+m+" "+ap;}
+function fmtDuration(minutes){const n=Math.max(0,Math.floor(minutes||0));return Math.floor(n/60)+"h "+(n%60)+"m";}
 function parseDateInput(v){if(!v)return 0;const p=v.split("-");if(p.length!==3)return 0;return epochOf(+p[0],+p[1],+p[2]);}
 function toDateInput(ed){if(!ed)return "";const x=fromEpoch(ed);return x.y+"-"+(x.m<10?"0":"")+x.m+"-"+(x.d<10?"0":"")+x.d;}
 function weekStartEd(ed){const dow=fromEpoch(ed).dow;const back=(dow+6)%7;return ed-back;}
@@ -594,17 +595,18 @@ function intelPpDelta(cur,prev){if(cur.exact===null||prev.exact===null)return nu
 function intelOccByDay(hid){const m={};(state.events||[]).forEach(function(e){if(e.habitId===hid)m[e.epochDay]=(m[e.epochDay]||0)+1;});return m;}
 function intelWindowFor(h,from,to,today,done,skipSet,occ){
  if(h.paused||h.archived)return intelRate(0,0);
- const end=Math.min(to,today);const startEff=Math.max(from,effectiveStartEd(h));
+ const end=Math.min(to,today,h.endEpochDay>0?h.endEpochDay:to);const startEff=Math.max(from,effectiveStartEd(h));
  if(end<startEff)return intelRate(0,0);
  if(h.scheduleType==="WEEKLY"){
   const target=clamp(h.weeklyTarget||1,1,7);let denom=0,success=0;
   let ws=weekStartEd(startEff);const lastWs=weekStartEd(end);
   while(ws<=lastWs){
-   denom+=target;
-   const lo=Math.max(ws,startEff),hi=Math.min(ws+6,end);
+   const lo=Math.max(ws,startEff),hi=Math.min(ws+6,end);let skipped=0;
+   for(let d=lo;d<=hi;d++)if(skipSet.has(d))skipped++;
+   const hasEligible=skipped<=(hi-lo);const slots=hasEligible?Math.max(0,target-skipped):0;denom+=slots;
    let cnt=0,occurred=false;
-   for(let d=lo;d<=hi;d++){if(done.has(d))cnt++;if((occ[d]||0)>0)occurred=true;}
-   if(isGood(h))success+=Math.min(cnt,target);else if(!occurred)success+=target;
+   for(let d=lo;d<=hi;d++){if(!skipSet.has(d)&&done.has(d))cnt++;if(!skipSet.has(d)&&(occ[d]||0)>0)occurred=true;}
+   if(slots>0){if(isGood(h))success+=Math.min(cnt,slots);else if(!occurred)success+=slots;}
    ws+=7;
   }
   return intelRate(denom,success);
@@ -1022,6 +1024,7 @@ function intelHTML(){
 let screen="home";
 let detailId=null, detailSelEd=todayEpoch();
 let graphRange=30;
+let statsSelectedEd=todayEpoch(), statsPeriod="WEEK";
 let calMonthEd=epochOf(todayInfo().y,todayInfo().m,1);
 let calSelEd=todayEpoch(), calFrom="home";
 let homeCatFilter=0;
@@ -1333,9 +1336,129 @@ function smoothPath(pts){
  }
  return d;
 }
+function statsBounds(date,period){
+ const f=fromEpoch(date), first=period==="WEEK"?weekStartEd(date):period==="MONTH"?epochOf(f.y,f.m,1):epochOf(f.y,1,1);
+ const last=period==="WEEK"?first+6:period==="MONTH"?epochOf(f.y,f.m+1,1)-1:epochOf(f.y+1,1,1)-1;
+ return [first,Math.min(date,last)];
+}
+function statsDaily(ed){
+ const hs=state.habits.filter(function(h){return isGood(h)&&!h.archived&&!h.paused&&h.scheduleType!=="WEEKLY";});
+ const due=hs.filter(function(h){return isScheduledOn(h,ed,skippedSet(h.id));});
+ const completed=due.filter(function(h){const c=getComp(h.id,ed);return c&&c.status==="DONE"&&isValueDone(h,c.value);});
+ const actualRows=completed.map(function(h){return {habit:h,row:getComp(h.id,ed)};});
+ const planKnown=due.filter(function(h){return Number.isInteger(h.plannedMinutes)&&h.plannedMinutes>0;});
+ const plan=planKnown.length?planKnown.reduce(function(n,h){return n+h.plannedMinutes;},0):null;
+ const actualKnown=actualRows.filter(function(x){return Number.isInteger(x.row.actualMinutes)&&x.row.actualMinutes>0;});
+ const actual=actualKnown.length?actualKnown.reduce(function(n,x){return n+x.row.actualMinutes;},0):null;
+ const remaining=due.filter(function(h){return !completed.includes(h)&&Number.isInteger(h.plannedMinutes)&&h.plannedMinutes>0;});
+ return {date:ed,eligible:due.length,completed:completed.length,missed:due.length-completed.length,pct:due.length?Math.floor(completed.length*100/due.length):null,planned:plan,actual:actual,unknownActual:actualRows.length-actualKnown.length,unknownPlanned:due.filter(function(h){return !Number.isInteger(h.plannedMinutes)||h.plannedMinutes<=0;}).length,remaining:planKnown.length?remaining.reduce(function(n,h){return n+h.plannedMinutes;},0):null};
+}
+function statsPeriodData(from,to){
+ if(to<from)return {eligible:0,completed:0,pct:null,planned:null,actual:null,unknownPlanned:0,unknownActual:0};
+ const hs=state.habits.filter(function(h){return isGood(h)&&!h.archived&&!h.paused;});
+ const today=todayEpoch();let eligible=0,completed=0,planned=0,plannedKnown=false,unknownPlanned=0,unknownActual=0,actual=0,actualKnown=false;
+ hs.forEach(function(h){
+  const done=doneEpochs(h,true),skip=skippedSet(h.id),window=intelWindowFor(h,from,to,today,done,skip,{}),e=window.denom,d=window.success;
+  eligible+=e;completed+=d;if(e){if(Number.isInteger(h.plannedMinutes)&&h.plannedMinutes>0){planned+=e*h.plannedMinutes;plannedKnown=true;}else unknownPlanned+=e;}
+  const end=Math.min(to,today,h.endEpochDay>0?h.endEpochDay:to),start=Math.max(from,effectiveStartEd(h));
+  const rows=Object.keys(state.completions).map(function(k){return state.completions[k];}).filter(function(c){return c.habitId===h.id&&c.status==="DONE"&&c.epochDay>=start&&c.epochDay<=end&&!skip.has(c.epochDay)&&isValueDone(h,c.value);});
+  rows.forEach(function(c){if(Number.isInteger(c.actualMinutes)&&c.actualMinutes>0){actual+=c.actualMinutes;actualKnown=true;}else unknownActual++;});
+ });
+ return {eligible:eligible,completed:completed,pct:eligible?Math.floor(completed*100/eligible):null,planned:plannedKnown?planned:null,actual:actualKnown?actual:null,unknownPlanned:unknownPlanned,unknownActual:unknownActual};
+}
+function statsSetActual(hid,ed){
+ const raw=(document.getElementById("statsActual_"+hid)||{}).value||"";const c=getComp(hid,ed);if(!c||c.status!=="DONE")return;
+ if(raw.trim()==="")c.actualMinutes=null;else{const n=parseInt(raw,10);if(!Number.isInteger(n)||n<1||n>1440){showToast("Enter 1–1440 minutes or leave blank");return;}c.actualMinutes=n;}
+ save();render();showToast("Recorded duration saved");
+}
+function statsSetDate(value){const ed=parseDateInput(value);if(ed&&ed<=todayEpoch()){statsSelectedEd=ed;render();}}
+function statsDailyComparison(day,yesterday){
+ function rate(d){if(!d||!Number.isInteger(d.eligible)||d.eligible<=0||!Number.isInteger(d.completed)||d.completed<0||d.completed>d.eligible)return null;return d.completed*100/d.eligible;}
+ const currentRate=rate(day),yesterdayRate=rate(yesterday);
+ if(currentRate===null||yesterdayRate===null)return {available:false,reason:currentRate===null?(yesterdayRate===null?"both":"selected"):"yesterday",currentRate:currentRate,yesterdayRate:yesterdayRate,percentagePointChange:null,relativePercentChange:null};
+ const percentagePointChange=currentRate-yesterdayRate;
+ return {available:true,reason:null,currentRate:currentRate,yesterdayRate:yesterdayRate,percentagePointChange:percentagePointChange,relativePercentChange:yesterdayRate===0?null:percentagePointChange/yesterdayRate*100};
+}
+function statsDailyComparisonSummary(day,yesterday){
+ const c=statsDailyComparison(day,yesterday);
+ if(!c.available){const why=c.reason==="both"?"neither date has":c.reason==="selected"?"the selected date has":"yesterday has";return "Selected day vs yesterday comparison unavailable: "+why+" eligible scheduled activities.";}
+ const signed=function(n){const v=Math.round(n*10)/10;return (v>0?"+":"")+v.toFixed(1);};
+ return "Selected day vs yesterday: "+day.completed+"/"+day.eligible+" ("+c.currentRate.toFixed(1)+"%) vs "+yesterday.completed+"/"+yesterday.eligible+" ("+c.yesterdayRate.toFixed(1)+"%); "+signed(c.percentagePointChange)+" percentage points; "+(c.relativePercentChange===null?"relative change unavailable because yesterday was 0%":"relative "+signed(c.relativePercentChange)+"%")+".";
+}
+function renderStatsCenter(){
+ const ed=statsSelectedEd>todayEpoch()?todayEpoch():statsSelectedEd, selected=fromEpoch(ed), today=todayEpoch();
+ const day=statsDaily(ed), bounds=statsBounds(ed,statsPeriod), current=statsPeriodData(bounds[0],bounds[1]);
+ const prevTo=statsPeriod==="WEEK"?ed-7:statsPeriod==="MONTH"?epochOf(selected.y,selected.m-1,selected.d):epochOf(selected.y-1,selected.m,selected.d), prevFrom=statsPeriod==="WEEK"?bounds[0]-7:statsPeriod==="MONTH"?epochOf(selected.y,selected.m-1,1):epochOf(selected.y-1,1,1), previous=statsPeriodData(prevFrom,prevTo);
+ const periodLabel=statsPeriod==="WEEK"?"Week":statsPeriod==="MONTH"?"Month":"Year";
+ const periodDays=[];for(let d=bounds[0];d<=bounds[1];d++)periodDays.push(statsDaily(d));
+ const eligibleDays=periodDays.filter(function(d){return d.pct!==null;});
+ const dailyAverage=eligibleDays.length?Math.floor(eligibleDays.reduce(function(a,d){return a+d.pct;},0)/eligibleDays.length):null;
+ const bestCompletion=eligibleDays.reduce(function(a,d){return !a||d.pct>a.pct?d:a;},null), weakestCompletion=eligibleDays.reduce(function(a,d){return !a||d.pct<a.pct?d:a;},null);
+ const yesterday=ed>0?statsDaily(ed-1):{eligible:0,completed:0,pct:null}, dailyComparison=statsDailyComparison(day,yesterday);
+ let h='<div class="card" style="padding:14px;margin-top:12px"><div style="display:flex;gap:6px;align-items:center">'
+  +'<button class="smallbtn" onclick="statsSelectedEd=Math.max(0,statsSelectedEd-1);render()" aria-label="Previous date">‹</button>'
+  +'<input class="field" style="margin:0;flex:1" type="date" value="'+toDateInput(ed)+'" max="'+toDateInput(today)+'" aria-label="Selected statistics date" onchange="statsSetDate(this.value)">'
+  +'<button class="smallbtn" onclick="statsSelectedEd=Math.min(todayEpoch(),statsSelectedEd+1);render()" '+(ed>=today?'disabled':'')+' aria-label="Next date">›</button></div>'
+  +'<button class="smallbtn" style="margin-top:8px" onclick="statsSelectedEd=todayEpoch();render()">Today</button>'
+  +'<div class="chips" style="margin-top:10px">'+[["WEEK","Week"],["MONTH","Month"],["YEAR","Year"]].map(function(x){return '<button class="chip'+(statsPeriod===x[0]?' sel':'')+'" onclick="statsPeriod=\''+x[0]+'\';render()">'+x[1]+'</button>';}).join('')+'</div>'
+  +'<div class="hint">'+esc(fmtDayLong(ed))+' · '+periodLabel+' to date</div></div>';
+ h+='<div class="card" style="padding:14px;margin-top:10px"><div style="font-weight:750">Daily overview</div>'
+  +'<div class="kv"><div class="kbox"><div class="kn">'+(day.pct==null?'—':day.pct+'%')+'</div><div class="kl">Completion · '+day.completed+'/'+day.eligible+'</div></div><div class="kbox"><div class="kn">'+(day.actual==null?'—':fmtDuration(day.actual))+'</div><div class="kl">Recorded focus</div></div></div>'
+  +'<div class="legendrow">Planned duration: '+(day.planned==null?'Unrecorded':fmtDuration(day.planned))+'</div><div class="legendrow">Remaining scheduled: '+(day.remaining==null?'Unrecorded':fmtDuration(day.remaining))+'</div><div class="legendrow">Missed: '+day.missed+' · unrecorded actual: '+day.unknownActual+' · unrecorded planned: '+day.unknownPlanned+'</div><div class="hint">'+esc(statsDailyComparisonSummary(day,yesterday))+'</div><div class="hint">Free time unavailable: no configured daily time window is stored.</div></div>';
+ h+='<div class="card" style="padding:14px;margin-top:10px"><div style="font-weight:750">'+periodLabel+' performance</div><div class="legendrow">Completed / eligible: '+current.completed+' / '+current.eligible+' · '+(current.pct==null?'Not enough data':current.pct+'%')+'</div>'
+  +'<div class="legendrow">Previous comparable period: '+(previous.pct==null?'Insufficient data':previous.pct+'%')+' · '+(current.pct==null||previous.pct==null?'comparison unavailable':(current.pct-previous.pct>=0?'+':'')+(current.pct-previous.pct)+' percentage points')+'</div>'
+  +'<div class="legendrow">Daily average: '+(dailyAverage===null?'No eligible days':dailyAverage+'%')+' · best: '+(bestCompletion?fmtDayShort(bestCompletion.date)+' '+bestCompletion.pct+'%':'—')+' · lowest: '+(weakestCompletion?fmtDayShort(weakestCompletion.date)+' '+weakestCompletion.pct+'%':'—')+'</div>'
+  +'<div class="legendrow">Focus: '+(current.actual==null?'Unrecorded':fmtDuration(current.actual))+' · planned: '+(current.planned==null?'Unrecorded':fmtDuration(current.planned))+' · previous focus: '+(previous.actual==null?'Unrecorded':fmtDuration(previous.actual))+'</div>'
+  +'<div class="legendrow">Known / unknown duration records: '+(current.unknownActual===0?'No unknown completions':current.unknownActual+' completed without duration')+' · planned durations missing for '+current.unknownPlanned+' scheduled tasks</div>';
+ if(statsPeriod==="WEEK"){
+  const start=weekStartEd(ed);h+='<div style="display:flex;gap:5px;align-items:flex-end;height:100px;margin-top:10px">';
+  for(let x=start;x<=Math.min(start+6,ed);x++) {const d=statsDaily(x);h+='<div style="flex:1;text-align:center"><div class="hint">'+(d.pct==null?'—':d.pct+'%')+'</div><div style="height:'+Math.max(4,(d.pct||0)*.55)+'px;background:var(--purple);border-radius:5px 5px 0 0"></div><div class="hint">'+DOW3[fromEpoch(x).dow]+'</div></div>';}
+  h+='</div>';
+ }
+ h+='</div>';
+ const doneHabits=state.habits.filter(function(x){const c=getComp(x.id,ed);return !x.archived&&c&&c.status==="DONE";});
+ h+='<div class="card" style="padding:14px;margin-top:10px"><div style="font-weight:750">Focus-time entries · '+esc(fmtDayShort(ed))+'</div><div class="hint">Only recorded actual minutes count; blank remains unknown.</div>';
+ const focusStart=weekStartEd(ed),focusDays=[];for(let fd=focusStart;fd<=Math.min(focusStart+6,ed,today);fd++)focusDays.push({ed:fd,data:statsDaily(fd)});
+ const focusMax=Math.max(30,...focusDays.flatMap(function(x){return [x.data.actual||0,x.data.planned||0];}));
+ h+='<div class="hint">Daily hours · actual vs planned</div><div style="display:flex;gap:5px;align-items:flex-end;height:116px;padding:4px 0">';
+ focusDays.forEach(function(x){const actualH=x.data.actual?Math.max(2,88*x.data.actual/focusMax):0,plannedH=x.data.planned?Math.max(2,88*x.data.planned/focusMax):0;h+='<div style="flex:1;min-width:0;text-align:center"><div style="height:90px;display:flex;gap:2px;align-items:flex-end;justify-content:center"><div title="Actual '+(x.data.actual||'unrecorded')+' minutes" style="width:38%;height:'+actualH+'px;background:var(--purple);border-radius:4px 4px 0 0"></div><div title="Planned '+(x.data.planned||'unrecorded')+' minutes" style="width:38%;height:'+plannedH+'px;background:var(--border);border:1px solid var(--muted);border-radius:4px 4px 0 0"></div></div><div class="hint">'+DOW3[fromEpoch(x.ed).dow]+'</div><div class="hint">'+(x.data.actual?fmtDuration(x.data.actual):'—')+'</div></div>';});
+ h+='</div><div class="hint">Actual (accent) · planned (outline). Exact hours and minutes; unknown values stay blank.</div>';
+ if(doneHabits.length===0)h+='<div class="hint">No completed activities recorded on this date.</div>';
+ doneHabits.forEach(function(x){const c=getComp(x.id,ed);h+='<div class="legendrow"><span style="flex:1">'+esc(x.name)+' · planned '+(x.plannedMinutes?fmtDuration(x.plannedMinutes):'unrecorded')+'</span><input id="statsActual_'+x.id+'" class="field" style="width:82px;margin:0" type="number" min="1" max="1440" placeholder="min" value="'+(c.actualMinutes||'')+'" aria-label="Actual minutes for '+esc(x.name)+'"><button class="smallbtn" onclick="statsSetActual('+x.id+','+ed+')">Save</button></div>';});h+='</div>';
+ const actives=state.habits.filter(function(x){return isGood(x)&&!x.archived&&!x.paused;});
+ const taskRows=actives.map(function(x){const window=intelWindowFor(x,bounds[0],bounds[1],todayEpoch(),doneEpochs(x,true),skippedSet(x.id),{});let done=window.success,eligible=window.denom;
+  const actual=Object.keys(state.completions).map(function(k){return state.completions[k];}).filter(function(c){return c.habitId===x.id&&c.status==="DONE"&&c.epochDay>=bounds[0]&&c.epochDay<=bounds[1]&&c.actualMinutes>0;}).reduce(function(n,c){return n+c.actualMinutes;},0);
+  return {habit:x,planned:eligible&&x.plannedMinutes?eligible*x.plannedMinutes:null,actual:actual||null,done:done,eligible:eligible,pct:eligible?Math.floor(done*100/eligible):null};
+ }).sort(function(a,b){return (b.actual||b.planned||0)-(a.actual||a.planned||0);});
+ const catMap={};taskRows.forEach(function(r){const key=r.habit.categoryId||0;if(!catMap[key])catMap[key]={name:categoryName(r.habit)||'Uncategorized',planned:0,hasPlanned:false,actual:0,hasActual:false,completed:0,eligible:0};const c=catMap[key];if(r.planned!=null){c.planned+=r.planned;c.hasPlanned=true;}if(r.actual!=null){c.actual+=r.actual;c.hasActual=true;}c.completed+=r.done;c.eligible+=r.eligible;});const catPlanTotal=Object.values(catMap).reduce(function(a,c){return a+c.planned;},0),catActualTotal=Object.values(catMap).reduce(function(a,c){return a+c.actual;},0);
+ h+='<div class="card" style="padding:14px;margin-top:10px"><div style="font-weight:750">Categories</div>';
+ const cats=Object.values(catMap).filter(function(c){return c.eligible||c.actual||c.planned;}).sort(function(a,b){return b.actual-a.actual||b.planned-a.planned;});
+ if(!cats.length)h+='<div class="hint">No category activity in this period.</div>';
+ cats.forEach(function(c){h+='<div class="legendrow"><span style="flex:1;font-weight:650">'+esc(c.name)+'</span><span>'+ (c.actual?fmtDuration(c.actual):'Actual unrecorded')+' / '+(c.planned?fmtDuration(c.planned):'Planned unrecorded')+'</span></div><div class="hint">'+c.completed+'/'+c.eligible+' completed · '+(c.eligible?Math.floor(c.completed*100/c.eligible)+'%':'no scheduled data')+' · planned share '+(catPlanTotal&&c.hasPlanned?Math.floor(c.planned*100/catPlanTotal)+'%':'unknown')+' · actual share '+(catActualTotal&&c.hasActual?Math.floor(c.actual*100/catActualTotal)+'%':'unknown')+'</div>';});h+='</div>';
+ h+='<div class="card" style="padding:14px;margin-top:10px"><div style="font-weight:750">Activities by time</div>';
+ if(!taskRows.length)h+='<div class="hint">No active activities.</div>';
+ taskRows.slice(0,12).forEach(function(r){h+='<div class="legendrow"><span style="flex:1;font-weight:650">'+esc(r.habit.name)+'</span><span>'+(r.actual?fmtDuration(r.actual):'Actual unrecorded')+'</span></div><div class="hint">Planned: '+(r.planned?fmtDuration(r.planned):'Unrecorded')+' · '+(r.pct==null?'No scheduled data':r.pct+'% completion')+'</div>';});h+='</div>';
+ const activeBad=state.habits.filter(function(x){return !isGood(x)&&!x.archived&&!x.paused;}), bad=activeBad.map(function(x){const ev=state.events.filter(function(e){return e.habitId===x.id&&e.epochDay>=bounds[0]&&e.epochDay<=bounds[1];}),prev=state.events.filter(function(e){return e.habitId===x.id&&e.epochDay>=prevFrom&&e.epochDay<=prevTo;});return {h:x,n:ev.reduce(function(a,e){return a+(e.occurrenceCount||1);},0),previous:prev.reduce(function(a,e){return a+(e.occurrenceCount||1);},0),loss:ev.reduce(function(a,e){return a+Math.abs(e.penaltyPoints||0);},0)};}).sort(function(a,b){return (b.n*(1+(b.h.occurrencePenalty||0))+Math.max(0,b.n-b.previous)*.25+b.loss)-(a.n*(1+(a.h.occurrencePenalty||0))+Math.max(0,a.n-a.previous)*.25+a.loss);}).slice(0,3);
+ const badIdSet=new Set(activeBad.map(function(x){return x.id;})),badTotal=function(from,to){return state.events.filter(function(e){return badIdSet.has(e.habitId)&&e.epochDay>=from&&e.epochDay<=to;}).reduce(function(a,e){return a+(e.occurrenceCount||1);},0);};
+ h+='<div class="card" style="padding:14px;margin-top:10px"><div style="font-weight:750">Bad habits · recorded occurrences</div><div class="legendrow">All active bad-habit occurrences: '+badTotal(bounds[0],bounds[1])+' period · '+badTotal(ed-6,ed)+' week · '+badTotal(epochOf(selected.y,selected.m,1),ed)+' month</div>'+(bad.length?bad.map(function(b){return '<div class="legendrow">'+esc(b.h.name)+' · '+b.n+' occurrences · '+fmtInt(b.loss)+' points lost · prior '+b.previous+'</div>';}).join(''):'<div class="hint">No recorded occurrences in this period.</div>')+'</div>';
+ const tx=state.transactions.filter(function(t){return t.epochDay>=bounds[0]&&t.epochDay<=bounds[1];}),earned=tx.filter(function(t){return t.points>0;}).reduce(function(a,t){return a+t.points;},0),lost=tx.filter(function(t){return t.points<0;}).reduce(function(a,t){return a-t.points;},0),net=earned-lost;
+ const byName={};tx.forEach(function(t){const key=t.habitName||t.description||'Other';byName[key]=(byName[key]||0)+t.points;});const top=Object.keys(byName).map(function(k){return [k,byName[k]];}).sort(function(a,b){return Math.abs(b[1])-Math.abs(a[1]);}).slice(0,3);
+ h+='<div class="card" style="padding:14px;margin-top:10px"><div style="font-weight:750">Balance & points</div><div class="legendrow">Earned '+fmtInt(earned)+' · lost '+fmtInt(lost)+' · net '+fmtSigned(net)+'</div>'+(top.length?top.map(function(x){return '<div class="hint">'+esc(x[0])+': '+fmtSigned(x[1])+'</div>';}).join(''):'<div class="hint">No transactions in this period.</div>')+'</div>';
+ const activeCycle=(state.discipline.cycles||[]).filter(function(c){return c.status==="ACTIVE";}).sort(function(a,b){return b.startedAt-a.startedAt;})[0];const activeLevels=(state.discipline.levels||[]).filter(function(l){return !l.reversedAt;});const level=activeLevels.filter(function(l){return activeCycle&&l.cycleId===activeCycle.cycleId;}).sort(function(a,b){return b.occurredAt-a.occurredAt;})[0];const failures=(state.discipline.failures||[]).filter(function(x){return x.active&&x.epochDay>=ed-6&&x.epochDay<=ed;}).length;const tasks=(state.discipline.tasks||[]).filter(function(x){return activeCycle&&x.cycleId===activeCycle.cycleId;});
+ h+='<div class="card" style="padding:14px;margin-top:10px"><div style="font-weight:750">Discipline & recovery</div><div class="legendrow">Current level '+(level?level.level:0)+' · rolling 7-day failures '+failures+'</div><div class="legendrow">Active punishment deductions '+fmtInt(activeLevels.reduce(function(a,x){return a+Math.max(0,x.pointsDeducted||0);},0))+' pts · recovery '+tasks.filter(function(x){return x.completedAt>0;}).length+'/'+tasks.length+'</div></div>';
+ h+='<div class="card" style="padding:14px;margin-top:10px"><div style="font-weight:750">Smart insights</div>';
+ if(current.pct!=null&&previous.pct!=null)h+='<div class="legendrow">Completion '+(current.pct>=previous.pct?'improved':'declined')+' from '+previous.pct+'% to '+current.pct+'% ('+(current.pct-previous.pct>=0?'+':'')+(current.pct-previous.pct)+' percentage points).</div>';
+ if(current.actual!=null&&previous.actual!=null)h+='<div class="legendrow">Recorded focus '+(current.actual>=previous.actual?'increased':'decreased')+' by '+fmtDuration(Math.abs(current.actual-previous.actual))+'.</div>';
+ if(!current.pct||current.pct===null)h+='<div class="hint">Not enough scheduled activity for a reliable comparison yet.</div>';
+ h+='<div class="hint">Free time remains unavailable without a configured time window. Insights use saved records only.</div></div>';
+ return h;
+}
+
 function renderGraph(){
  const t=todayEpoch();
- let hHTML=topbarHTML(backBtnHTML("goHome()"),"Overall Progress","");
+ let hHTML=topbarHTML(backBtnHTML("goHome()"),"Statistics","");
+ hHTML+=renderStatsCenter();
+ hHTML+='<details class="card" style="margin-top:14px;padding:14px"><summary style="font-weight:750;cursor:pointer;min-height:28px">Historical habit trends</summary><div class="hint">Existing per-habit progress graph and recommendations.</div>';
  let days=graphRange;
  const habits=allActiveHabits().filter(function(x){return !x.paused;});
  if(graphRange==="all"){
@@ -1390,6 +1513,7 @@ function renderGraph(){
  habits.forEach(function(x,i){hHTML+=legendRow(x.name,x.color,series[i],x.id,computeStreaks(x).current,!isGood(x));});
  hHTML+='</div>';
  hHTML+=intelHTML();
+ hHTML+='</details>';
  return hHTML;
 }
 
@@ -1656,7 +1780,7 @@ function defaultForm(){
   scheduleType:"DAILY",weekdaysMask:31,weeklyTarget:1,customIntervalDays:1,monthlyDay:1,
   targetValue:"10",unit:"",countRule:"TARGET_ONLY",
   rewardPoints:"10",missedPenalty:"5",avoidanceReward:"10",occurrencePenalty:"5",penaltyFrequency:"PER_OCCURRENCE",customPenaltyEvery:"1",
-  categoryId:state.categories.length?state.categories[0].id:0,reminderEnabled:false,reminderMinutes:420,
+  categoryId:state.categories.length?state.categories[0].id:0,plannedMinutes:"",reminderEnabled:false,reminderMinutes:420,
   paused:false,startEpochDay:0,endEpochDay:0};
 }
 function resetFormState(h){
@@ -1668,13 +1792,13 @@ function resetFormState(h){
   targetValue:String(h.targetValue||1),unit:h.unit||"",countRule:h.countRule||"TARGET_ONLY",
   rewardPoints:String(h.rewardPoints||0),missedPenalty:String(h.missedPenalty||0),avoidanceReward:String(h.avoidanceReward||0),occurrencePenalty:String(h.occurrencePenalty||0),
   penaltyFrequency:h.penaltyFrequency||"PER_OCCURRENCE",customPenaltyEvery:String(h.customPenaltyEvery||1),
-  categoryId:h.categoryId||0,reminderEnabled:!!h.reminderEnabled,reminderMinutes:h.reminderMinutes||450,
+  categoryId:h.categoryId||0,plannedMinutes:h.plannedMinutes==null?"":String(h.plannedMinutes),reminderEnabled:!!h.reminderEnabled,reminderMinutes:h.reminderMinutes||450,
   paused:!!h.paused,startEpochDay:h.startEpochDay||0,endEpochDay:h.endEpochDay||0};
 }
 function fval(id){const el=document.getElementById(id);return el?el.value:null;}
 function syncForm(){
  if(!form)return;
- const map={fName:"name",fDesc:"description",fReward:"rewardPoints",fMissed:"missedPenalty",fAvoid:"avoidanceReward",fOccur:"occurrencePenalty",fCustomEvery:"customPenaltyEvery",fTarget:"targetValue",fUnit:"unit",fWeekly:"weeklyTarget",fCustomInt:"customIntervalDays",fMonthlyDay:"monthlyDay"};
+ const map={fName:"name",fDesc:"description",fReward:"rewardPoints",fMissed:"missedPenalty",fAvoid:"avoidanceReward",fOccur:"occurrencePenalty",fCustomEvery:"customPenaltyEvery",fTarget:"targetValue",fUnit:"unit",fWeekly:"weeklyTarget",fCustomInt:"customIntervalDays",fMonthlyDay:"monthlyDay",fPlannedMinutes:"plannedMinutes"};
  for(const id in map){const v=fval(id);if(v!==null)form[map[id]]=v;}
  const st=fval("fStart");if(st!==null)form.startEpochDay=parseDateInput(st);
  const en=fval("fEnd");if(en!==null)form.endEpochDay=parseDateInput(en);
@@ -1778,6 +1902,8 @@ function renderForm(){
   +'<button class="switch purpleon'+(form.reminderEnabled?" on":"")+'" onclick="formSet(\'reminderEnabled\',!form.reminderEnabled)" role="switch" aria-checked="'+!!form.reminderEnabled+'" aria-label="Reminder on or off"></button></div>'
   +'<input class="field" id="fRemindTime" type="time" value="'+remHH+":"+remMM+'" aria-label="Reminder time" style="margin:0 0 12px">'
   +'<div class="hint" style="margin:0 0 12px">Web reminders use browser notifications and only fire while this webapp/tab is open — they are not Android alarms. Allow notifications in Settings → Reminders.</div></div>';
+ h+='<div class="flabel">Planned duration per occurrence (minutes, optional)</div><input class="field" id="fPlannedMinutes" type="number" inputmode="numeric" min="1" max="1440" placeholder="Leave blank if unknown" value="'+esc(form.plannedMinutes)+'" aria-label="Planned duration in minutes">'
+  +'<div class="hint">Optional; blank means unrecorded. No duration is inferred for existing habits.</div>';
  if(formError)h+='<div class="err">'+esc(formError)+'</div>';
  h+='<button class="bigbtn" onclick="saveHabit()">'+(isEdit?"Save Habit":"Add Habit")+'</button>';
  h+='<div style="height:30px"></div>';
@@ -1788,6 +1914,9 @@ function saveHabit(){
  const name=(form.name||"").trim();
  if(!name){formError="Give the habit a name first.";render();return;}
  const good=form.habitType!=="BAD";
+ const plannedRaw=(form.plannedMinutes||"").trim();
+ const planned=plannedRaw===""?null:parseInt(plannedRaw,10);
+ if(plannedRaw!==""&&(!Number.isInteger(planned)||planned<1||planned>1440)){formError="Planned duration must be 1–1440 minutes, or blank if unknown.";render();return;}
  const existing=isEditId();
  let habit;
  if(existing)habit=Object.assign({},existing);
@@ -1814,7 +1943,7 @@ function saveHabit(){
  habit.rewardPoints=good?Math.abs(reward):0;habit.missedPenalty=good?Math.abs(missed):0;
  habit.avoidanceReward=good?0:Math.abs(avoid);habit.occurrencePenalty=good?0:Math.abs(occur);
  habit.penaltyFrequency=form.penaltyFrequency||"PER_OCCURRENCE";habit.customPenaltyEvery=Number.isNaN(customEvery)?1:customEvery;
- habit.categoryId=form.categoryId||0;
+ habit.categoryId=form.categoryId||0;habit.plannedMinutes=planned;
  habit.reminderEnabled=!!form.reminderEnabled;habit.reminderMinutes=clamp(parseInt(form.reminderMinutes,10)||450,0,1439);
  habit.paused=!!form.paused;habit.startEpochDay=form.startEpochDay||0;habit.endEpochDay=form.endEpochDay||0;
  if(!habit.scoringStartEpochDay)habit.scoringStartEpochDay=todayEpoch();

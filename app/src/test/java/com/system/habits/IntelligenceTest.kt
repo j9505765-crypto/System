@@ -39,6 +39,7 @@ class IntelligenceTest {
         paused: Boolean = false,
         archived: Boolean = false,
         start: LocalDate? = null,
+        end: LocalDate? = null,
         reminderEnabled: Boolean = false,
         reminderMinutes: Int = 450
     ) = HabitEntity(
@@ -54,6 +55,7 @@ class IntelligenceTest {
         paused = paused,
         archived = archived,
         startEpochDay = start?.toEpochDay() ?: 0L,
+        endEpochDay = end?.toEpochDay() ?: 0L,
         reminderEnabled = reminderEnabled,
         reminderMinutes = reminderMinutes
     )
@@ -205,6 +207,16 @@ class IntelligenceTest {
             denom = 7, success = 5, percent = 71
         )
     }
+
+    @Test
+    fun weeklyWindowCapsAtHabitEndDateAndHonorsSkippedDays() {
+        val h = habit(schedule = ScheduleType.WEEKLY, weeklyTarget = 2, created = LocalDate.of(2026, 12, 7), end = LocalDate.of(2026, 12, 10))
+        val done = setOf(LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 8))
+        assertWindow(win(h, LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 20), done), denom = 2, success = 2, percent = 100)
+        val skipped = LocalDate.of(2026, 12, 8).toEpochDay()
+        assertWindow(win(h, LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 20), done, skippedEpoch = setOf(skipped)), denom = 1, success = 1, percent = 100)
+    }
+
 
     // ---------------- overall windows & percentage points ----------------
 

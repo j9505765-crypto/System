@@ -1,11 +1,36 @@
-# LevelUp — Personal Habit Tracker (Android v3.7.0)
+# LevelUp — Personal Habit Tracker (Android v3.8.0)
 
 LevelUp is a local Android habit tracker built with Kotlin and Jetpack Compose.
-Version 3.7.0 adds an offline, overall-discipline and recovery protocol while
-keeping the existing package `com.system.habits` and migrating local records
-in place.
+Version 3.8.0 rebuilds the Statistics tab on Android and the webapp with one
+deterministic, offline calculation engine over your actual saved records,
+while keeping the existing package `com.system.habits`, the v3.7.0 discipline
+protocol and the app's established design. Room database v5 migrates existing
+installs in place.
 
-Package: `com.system.habits` · Version `3.7.0` (`versionCode 15`) · minSdk 26 · targetSdk 34
+Package: `com.system.habits` · Version `3.8.0` (`versionCode 16`) · minSdk 26 · targetSdk 34
+
+## What's new in v3.8.0
+
+- **Statistics tab rebuilt (Android + webapp, same design).** One deterministic
+  offline engine computes everything from your actual persisted records — no
+  invented data, reasons or durations, and no network.
+- **Date navigation and trends.** Previous/next day, a calendar picker and a
+  Today shortcut; daily overview plus weekly, monthly and yearly trend views,
+  with weekly average, best and weakest summaries.
+- **Honest comparisons.** A selected day is compared with yesterday, and each
+  period with the comparable previous period, using percentage-point wording
+  where the values are already percentages.
+- **Planned vs recorded time.** Habits can carry optional planned and actual
+  durations. Records saved before durations existed keep them unknown — they
+  are never estimated or backfilled — and free time is only shown when a daily
+  window is configured.
+- **Categories and tasks.** Category rollups and tasks-by-title totals are
+  derived from the same records, respecting schedules, pauses and archives.
+- **Bad habits, discipline and Balance.** Bad-habit totals, trends, avoidance
+  and top three; discipline/recovery state from the existing protocol records;
+  and Balance earned, lost and net from the saved transaction ledger.
+- **Empty states stay honest.** Days or periods without data say so plainly
+  instead of showing fabricated numbers.
 
 ## What's new in v3.7.0
 
@@ -210,10 +235,12 @@ Chosen patterns, and why:
 
 ## Data & migration
 
-Room database v4 migrates safely from v3, adding local discipline cycles,
-failures, level history, recovery tasks and configuration. Earlier installs
-upgrade through the existing v1→v2→v3 migrations first. The package ID is
-unchanged, so v3.7.0 installs as an update with existing habits, Balance,
+Room database v5 migrates safely from v4, adding optional planned/actual
+duration fields; rows recorded before durations existed keep them unknown
+(null) and are never backfilled or estimated. v4 added the local discipline
+cycles, failures, level history, recovery tasks and configuration. Earlier
+installs upgrade through the existing v1→v2→v3→v4 migrations first. The package
+ID is unchanged, so v3.8.0 installs as an update with existing habits, Balance,
 transactions, reminders and history preserved.
 
 ## Build

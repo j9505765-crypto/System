@@ -21,7 +21,7 @@ data class FullSnapshot(
 )
 
 object Backup {
-    const val CURRENT_VERSION = 4
+    const val CURRENT_VERSION = 5
 
     fun exportJson(snapshot: FullSnapshot): String {
         val root = JSONObject()
@@ -62,6 +62,7 @@ object Backup {
             o.put("startEpochDay", h.startEpochDay)
             o.put("endEpochDay", h.endEpochDay)
             o.put("monthlyDay", h.monthlyDay)
+            if (h.plannedMinutes != null) o.put("plannedMinutes", h.plannedMinutes) else o.put("plannedMinutes", JSONObject.NULL)
             habitsArr.put(o)
         }
         root.put("habits", habitsArr)
@@ -73,6 +74,7 @@ object Backup {
             o.put("completedAt", c.completedAt)
             o.put("value", c.value)
             o.put("status", c.status)
+            if (c.actualMinutes != null) o.put("actualMinutes", c.actualMinutes) else o.put("actualMinutes", JSONObject.NULL)
             compArr.put(o)
         }
         root.put("completions", compArr)
@@ -86,6 +88,7 @@ object Backup {
             o.put("occurrenceCount", e.occurrenceCount)
             o.put("description", e.description)
             o.put("penaltyPoints", e.penaltyPoints)
+            if (e.actualMinutes != null) o.put("actualMinutes", e.actualMinutes) else o.put("actualMinutes", JSONObject.NULL)
             eventArr.put(o)
         }
         root.put("events", eventArr)
@@ -206,7 +209,8 @@ object Backup {
                     paused = o.optBoolean("paused", false),
                     startEpochDay = o.optLong("startEpochDay", 0),
                     endEpochDay = o.optLong("endEpochDay", 0),
-                    monthlyDay = o.optInt("monthlyDay", 1).coerceIn(1, 28)
+                    monthlyDay = o.optInt("monthlyDay", 1).coerceIn(1, 28),
+                    plannedMinutes = nullableNonnegativeInt(o, "plannedMinutes")
                 )
             )
         }
@@ -221,7 +225,8 @@ object Backup {
                         epochDay = o.optLong("epochDay", 0),
                         completedAt = o.optLong("completedAt", System.currentTimeMillis()),
                         value = o.optDouble("value", 0.0),
-                        status = o.optString("status", "DONE")
+                        status = o.optString("status", "DONE"),
+                        actualMinutes = nullableNonnegativeInt(o, "actualMinutes")
                     )
                 )
             }
@@ -239,7 +244,8 @@ object Backup {
                         occurredAt = o.optLong("occurredAt", System.currentTimeMillis()),
                         occurrenceCount = o.optInt("occurrenceCount", 1).coerceAtLeast(1),
                         description = o.optString("description"),
-                        penaltyPoints = o.optLong("penaltyPoints", 0)
+                        penaltyPoints = o.optLong("penaltyPoints", 0),
+                        actualMinutes = nullableNonnegativeInt(o, "actualMinutes")
                     )
                 )
             }
@@ -337,6 +343,9 @@ object Backup {
         val dconfig = co?.let { DisciplineConfigEntity(1, it.optString("thresholdsCsv", "2,4,6,9,12"), it.optString("deductionsCsv", "10,25,50,75,100"), it.optInt("studyMin",30), it.optInt("studyMax",60), it.optInt("walkMin",20), it.optInt("walkMax",45), it.optString("challengeTypesCsv", "STUDY,WALK,WORKSPACE,PLANNING")) }
         return FullSnapshot(habits, completions, events, transactions, settings, prefs, categories, notes, cycles, failures, levels, tasks, dconfig)
     }
+
+    private fun nullableNonnegativeInt(obj: JSONObject, key: String): Int? =
+        if (!obj.has(key) || obj.isNull(key)) null else obj.optInt(key, -1).takeIf { it >= 0 }
 
     private fun eventArrItem(arr: JSONArray, index: Int): JSONObject = arr.getJSONObject(index)
 }

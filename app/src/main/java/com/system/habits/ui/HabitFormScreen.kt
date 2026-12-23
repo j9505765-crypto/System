@@ -107,6 +107,8 @@ private class HabitFormState(initial: HabitEntity?) {
     var countRule by mutableStateOf(initial?.countRuleEnum() ?: CountMeasureRule.TARGET_ONLY)
     var categoryId by mutableStateOf(initial?.categoryId ?: 0L)
     var monthlyDay by mutableIntStateOf(initial?.monthlyDay ?: 1)
+    var plannedMinutesText by mutableStateOf(initial?.plannedMinutes?.toString() ?: "")
+    var plannedMinutesError by mutableStateOf<String?>(null)
     var startText by mutableStateOf(initial?.startEpochDay?.takeIf { it > 0 }?.let { java.time.LocalDate.ofEpochDay(it).toString() } ?: "")
     var endText by mutableStateOf(initial?.endEpochDay?.takeIf { it > 0 }?.let { java.time.LocalDate.ofEpochDay(it).toString() } ?: "")
     var paused by mutableStateOf(initial?.paused ?: false)
@@ -204,6 +206,12 @@ fun HabitFormScreen(
         if (startDay == 0L && form.startText.isNotBlank()) { form.scheduleError = "Start date is invalid."; return }
         if (endDay != null && endDay > 0 && startDay != null && startDay > 0 && endDay < startDay) { form.scheduleError = "End date is before the start date."; return }
         form.scheduleError = null
+        val plannedMinutes = if (form.plannedMinutesText.isBlank()) null else form.plannedMinutesText.trim().toIntOrNull()
+        if (form.plannedMinutesText.isNotBlank() && (plannedMinutes == null || plannedMinutes !in 1..1440)) {
+            form.plannedMinutesError = "Use 1–1440 minutes, or leave duration blank if unknown."
+            return
+        }
+        form.plannedMinutesError = null
         val draft = HabitEntity(
             id = initial?.id ?: 0L,
             name = trimmed,
@@ -235,7 +243,8 @@ fun HabitFormScreen(
             paused = form.paused,
             startEpochDay = startDay ?: 0L,
             endEpochDay = if (form.endText.isBlank()) 0L else (endDay ?: 0L),
-            monthlyDay = form.monthlyDay.coerceIn(1, 28)
+            monthlyDay = form.monthlyDay.coerceIn(1, 28),
+            plannedMinutes = plannedMinutes
         )
         if (initial != null && initial.type() != form.habitType) {
             form.pendingDraft = draft
@@ -278,6 +287,8 @@ fun HabitFormScreen(
                 HabitTrackingSection(form = form)
 
                 HabitScheduleSection(form = form)
+
+                HabitTimeBudgetSection(form = form)
 
                 HabitReminderSection(form = form, reminderSummary = reminderSummary, onEnableReminder = { enableReminder() })
 
@@ -601,6 +612,22 @@ private fun HabitScheduleSection(form: HabitFormState) {
                     Text(scheduleSummaryText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     form.scheduleError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 }
+}
+
+@Composable
+private fun HabitTimeBudgetSection(form: HabitFormState) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FormLabel("Planned duration · optional")
+        RoundField(
+            value = form.plannedMinutesText,
+            onValueChange = { form.plannedMinutesText = it.filter(Char::isDigit).take(4); form.plannedMinutesError = null },
+            placeholder = "Minutes per scheduled task",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text("Leave blank if unknown. Enter 1–1440 minutes; reminder time is not used as a duration.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        form.plannedMinutesError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    }
 }
 
 @Composable

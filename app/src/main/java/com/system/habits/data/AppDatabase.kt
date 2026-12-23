@@ -20,7 +20,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RecoveryTaskEntity::class,
         DisciplineConfigEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -33,6 +33,16 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun disciplineDao(): DisciplineDao
 
     companion object {
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Optional analytics fields are deliberately NULL for legacy rows.
+                // Never infer or backfill durations from timestamps or reminder times.
+                db.execSQL("ALTER TABLE habits ADD COLUMN plannedMinutes INTEGER")
+                db.execSQL("ALTER TABLE completions ADD COLUMN actualMinutes INTEGER")
+                db.execSQL("ALTER TABLE habit_events ADD COLUMN actualMinutes INTEGER")
+            }
+        }
+
         val MIGRATION_3_4: Migration = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS discipline_cycles (cycleId TEXT NOT NULL PRIMARY KEY, startedAt INTEGER NOT NULL, status TEXT NOT NULL, completedAt INTEGER NOT NULL, grossPenalty INTEGER NOT NULL)")

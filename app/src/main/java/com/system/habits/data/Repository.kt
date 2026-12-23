@@ -532,6 +532,25 @@ class HabitRepository(
      * the whole operation persisted. Undo appends a reversal transaction for
      * the exact amount originally credited; history is never edited or deleted.
      */
+    suspend fun setActualMinutes(habitId: Long, date: LocalDate, minutes: Int?): Boolean = lock.withLock {
+        require(minutes == null || minutes in 1..1440) { "Actual duration must be 1–1440 minutes or unknown." }
+        database.withTransaction {
+            val row = completionDao.onDay(habitId, date.toEpochDay()) ?: return@withTransaction false
+            if (row.status != "DONE") return@withTransaction false
+            completionDao.update(row.copy(actualMinutes = minutes))
+            true
+        }
+    }
+
+    suspend fun setEventActualMinutes(eventId: Long, minutes: Int?): Boolean = lock.withLock {
+        require(minutes == null || minutes in 1..1440) { "Actual duration must be 1–1440 minutes or unknown." }
+        database.withTransaction {
+            val row = database.habitEventDao().observeAll().first().firstOrNull { it.id == eventId } ?: return@withTransaction false
+            database.habitEventDao().update(row.copy(actualMinutes = minutes))
+            true
+        }
+    }
+
     suspend fun setCompleted(habitId: Long, date: LocalDate, completed: Boolean, processAfter: Boolean = true, nowOverride: Long? = null): Long = lock.withLock {
         database.withTransaction {
             val now = nowOverride ?: System.currentTimeMillis()
@@ -1026,7 +1045,7 @@ class HabitRepository(
             snapshot.completions.forEach { completion ->
                 val newHabitId = idMap[completion.habitId] ?: return@forEach
                 completionDao.insert(
-                    CompletionEntity(habitId = newHabitId, epochDay = completion.epochDay, completedAt = completion.completedAt, value = completion.value, status = completion.status)
+                    CompletionEntity(habitId = newHabitId, epochDay = completion.epochDay, completedAt = completion.completedAt, value = completion.value, status = completion.status, actualMinutes = completion.actualMinutes)
                 )
             }
             snapshot.events.forEach { event ->
@@ -1038,7 +1057,7 @@ class HabitRepository(
                         occurredAt = event.occurredAt,
                         occurrenceCount = event.occurrenceCount,
                         description = event.description,
-                        penaltyPoints = event.penaltyPoints
+                        penaltyPoints = event.penaltyPoints, actualMinutes = event.actualMinutes
                     )
                 )
             }

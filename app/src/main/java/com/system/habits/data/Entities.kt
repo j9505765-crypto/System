@@ -58,7 +58,9 @@ data class HabitEntity(
     val paused: Boolean = false,
     val startEpochDay: Long = 0,
     val endEpochDay: Long = 0,
-    val monthlyDay: Int = 1
+    val monthlyDay: Int = 1,
+    /** Optional planned duration for one scheduled occurrence; null means not tracked. */
+    val plannedMinutes: Int? = null
 ) {
     fun schedule(): ScheduleType = runCatching { ScheduleType.valueOf(scheduleType) }.getOrDefault(ScheduleType.DAILY)
     fun type(): HabitType = runCatching { HabitType.valueOf(habitType) }.getOrDefault(HabitType.GOOD)
@@ -87,7 +89,9 @@ data class CompletionEntity(
     val epochDay: Long,
     val completedAt: Long = System.currentTimeMillis(),
     val value: Double = 0.0,
-    val status: String = "DONE"
+    val status: String = "DONE",
+    /** Optional actual duration; null remains unknown, never inferred as zero. */
+    val actualMinutes: Int? = null
 ) {
     fun isSkipped(): Boolean = status == "SKIPPED"
 }
@@ -109,7 +113,9 @@ data class HabitEventEntity(
     val occurredAt: Long = System.currentTimeMillis(),
     val occurrenceCount: Int = 1,
     val description: String = "",
-    val penaltyPoints: Long = 0
+    val penaltyPoints: Long = 0,
+    /** Optional actual duration for a recorded occurrence. */
+    val actualMinutes: Int? = null
 )
 
 @Entity(
