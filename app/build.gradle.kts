@@ -1,1 +1,76 @@
-cGx1Z2lucyB7CiAgICBpZCgiY29tLmFuZHJvaWQuYXBwbGljYXRpb24iKQogICAgaWQoIm9yZy5qZXRicmFpbnMua290bGluLmFuZHJvaWQiKQogICAgaWQoIm9yZy5qZXRicmFpbnMua290bGluLnBsdWdpbi5jb21wb3NlIikKICAgIGlkKCJjb20uZ29vZ2xlLmRldnRvb2xzLmtzcCIpCn0KCmFuZHJvaWQgewogICAgbmFtZXNwYWNlID0gImNvbS5zeXN0ZW0uaGFiaXRzIgogICAgY29tcGlsZVNkayA9IDM0CgogICAgZGVmYXVsdENvbmZpZyB7CiAgICAgICAgYXBwbGljYXRpb25JZCA9ICJjb20uc3lzdGVtLmhhYml0cyIKICAgICAgICBtaW5TZGsgPSAyNgogICAgICAgIHRhcmdldFNkayA9IDM0CiAgICAgICAgdmVyc2lvbkNvZGUgPSAxOAogICAgICAgIHZlcnNpb25OYW1lID0gIjMuMTAuMCIKICAgICAgICB0ZXN0SW5zdHJ1bWVudGF0aW9uUnVubmVyID0gImFuZHJvaWR4LnRlc3QucnVubmVyLkFuZHJvaWRKVW5pdFJ1bm5lciIKICAgICAgICB2ZWN0b3JEcmF3YWJsZXMgeyB1c2VTdXBwb3J0TGlicmFyeSA9IHRydWUgfQogICAgfQoKICAgIGJ1aWxkVHlwZXMgewogICAgICAgIHJlbGVhc2UgewogICAgICAgICAgICAvLyBQZXJzb25hbC1kaXN0cmlidXRpb24gYnVpbGQ6IHNpZ25lZCB3aXRoIHRoZSBsb2NhbCBkZWJ1ZyBrZXkgc28gdGhlCiAgICAgICAgICAgIC8vIHB1Ymxpc2hlZCB2My4xLjAgQVBLIGlzIGluc3RhbGxhYmxlLiBObyBwcm9kdWN0aW9uIGtleXN0b3JlIGlzIGNvbW1pdHRlZC4KICAgICAgICAgICAgc2lnbmluZ0NvbmZpZyA9IHNpZ25pbmdDb25maWdzLmdldEJ5TmFtZSgiZGVidWciKQogICAgICAgICAgICBpc01pbmlmeUVuYWJsZWQgPSBmYWxzZQogICAgICAgICAgICBwcm9ndWFyZEZpbGVzKAogICAgICAgICAgICAgICAgZ2V0RGVmYXVsdFByb2d1YXJkRmlsZSgicHJvZ3VhcmQtYW5kcm9pZC1vcHRpbWl6ZS50eHQiKSwKICAgICAgICAgICAgICAgICJwcm9ndWFyZC1ydWxlcy5wcm8iCiAgICAgICAgICAgICkKICAgICAgICB9CiAgICB9CiAgICBjb21waWxlT3B0aW9ucyB7CiAgICAgICAgc291cmNlQ29tcGF0aWJpbGl0eSA9IEphdmFWZXJzaW9uLlZFUlNJT05fMTcKICAgICAgICB0YXJnZXRDb21wYXRpYmlsaXR5ID0gSmF2YVZlcnNpb24uVkVSU0lPTl8xNwogICAgfQogICAgdGVzdE9wdGlvbnMgewogICAgICAgIHVuaXRUZXN0cy5pc0luY2x1ZGVBbmRyb2lkUmVzb3VyY2VzID0gdHJ1ZQogICAgfQogICAga290bGluT3B0aW9ucyB7IGp2bVRhcmdldCA9ICIxNyIgfQogICAgYnVpbGRGZWF0dXJlcyB7CiAgICAgICAgY29tcG9zZSA9IHRydWUKICAgICAgICBidWlsZENvbmZpZyA9IHRydWUKICAgIH0KfQoKZGVwZW5kZW5jaWVzIHsKICAgIHZhbCBjb21wb3NlQm9tID0gcGxhdGZvcm0oImFuZHJvaWR4LmNvbXBvc2U6Y29tcG9zZS1ib206MjAyNC4wOS4wMyIpCiAgICBpbXBsZW1lbnRhdGlvbihjb21wb3NlQm9tKQogICAgaW1wbGVtZW50YXRpb24oImFuZHJvaWR4LmNvbXBvc2UudWk6dWkiKQogICAgaW1wbGVtZW50YXRpb24oImFuZHJvaWR4LmNvbXBvc2UudWk6dWktZ3JhcGhpY3MiKQogICAgaW1wbGVtZW50YXRpb24oImFuZHJvaWR4LmNvbXBvc2UubWF0ZXJpYWwzOm1hdGVyaWFsMyIpCiAgICBpbXBsZW1lbnRhdGlvbigiYW5kcm9pZHguY29tcG9zZS5tYXRlcmlhbDptYXRlcmlhbC1pY29ucy1jb3JlIikKICAgIGltcGxlbWVudGF0aW9uKCJhbmRyb2lkeC5jb21wb3NlLmZvdW5kYXRpb246Zm91bmRhdGlvbiIpCgogICAgaW1wbGVtZW50YXRpb24oImFuZHJvaWR4LmNvcmU6Y29yZS1rdHg6MS4xMy4xIikKICAgIGltcGxlbWVudGF0aW9uKCJhbmRyb2lkeC5hY3Rpdml0eTphY3Rpdml0eS1jb21wb3NlOjEuOS4zIikKICAgIGltcGxlbWVudGF0aW9uKCJhbmRyb2lkeC5saWZlY3ljbGU6bGlmZWN5Y2xlLXJ1bnRpbWUta3R4OjIuOC42IikKICAgIGltcGxlbWVudGF0aW9uKCJhbmRyb2lkeC5saWZlY3ljbGU6bGlmZWN5Y2xlLXJ1bnRpbWUtY29tcG9zZToyLjguNiIpCiAgICBpbXBsZW1lbnRhdGlvbigiYW5kcm9pZHgubGlmZWN5Y2xlOmxpZmVjeWNsZS12aWV3bW9kZWwtY29tcG9zZToyLjguNiIpCgogICAgaW1wbGVtZW50YXRpb24oImFuZHJvaWR4LnJvb206cm9vbS1ydW50aW1lOjIuNi4xIikKICAgIGltcGxlbWVudGF0aW9uKCJhbmRyb2lkeC5yb29tOnJvb20ta3R4OjIuNi4xIikKICAgIGtzcCgiYW5kcm9pZHgucm9vbTpyb29tLWNvbXBpbGVyOjIuNi4xIikKCiAgICBpbXBsZW1lbnRhdGlvbigiYW5kcm9pZHguZGF0YXN0b3JlOmRhdGFzdG9yZS1wcmVmZXJlbmNlczoxLjEuMSIpCiAgICBpbXBsZW1lbnRhdGlvbigiYW5kcm9pZHgud29yazp3b3JrLXJ1bnRpbWUta3R4OjIuOS4xIikKCiAgICB0ZXN0SW1wbGVtZW50YXRpb24oImp1bml0Omp1bml0OjQuMTMuMiIpCiAgICB0ZXN0SW1wbGVtZW50YXRpb24oImFuZHJvaWR4LmNvbXBvc2UudWk6dWktdGVzdC1qdW5pdDQiKQogICAgdGVzdEltcGxlbWVudGF0aW9uKCJvcmcuanNvbjpqc29uOjIwMjQwMzAzIikKICAgIC8vIFJvYm9sZWN0cmljLWJhY2tlZCByZXBvc2l0b3J5IHRlc3RzIChIYWJpdEVuZ2luZVRlc3QpOiByZWFsIFJvb20gREIgb24gdGhlIEpWTS4KICAgIHRlc3RJbXBsZW1lbnRhdGlvbigib3JnLnJvYm9sZWN0cmljOnJvYm9sZWN0cmljOjQuMTMiKQogICAgdGVzdEltcGxlbWVudGF0aW9uKCJhbmRyb2lkeC50ZXN0OmNvcmUta3R4OjEuNi4xIikKfQo=
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
+}
+
+android {
+    namespace = "com.system.habits"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.system.habits"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 19
+        versionName = "3.11.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        vectorDrawables { useSupportLibrary = true }
+    }
+
+    buildTypes {
+        release {
+            // Personal-distribution build: signed with the local debug key so the
+            // published v3.1.0 APK is installable. No production keystore is committed.
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+}
+
+dependencies {
+    val composeBom = platform("androidx.compose:compose-bom:2024.09.03")
+    implementation(composeBom)
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.compose.foundation:foundation")
+
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
+
+    implementation("androidx.room:room-runtime:2.6.1")
+    implementation("androidx.room:room-ktx:2.6.1")
+    ksp("androidx.room:room-compiler:2.6.1")
+
+    implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.json:json:20240303")
+    // Robolectric-backed repository tests (HabitEngineTest): real Room DB on the JVM.
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("androidx.test:core-ktx:1.6.1")
+}
